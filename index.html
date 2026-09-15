@@ -104,7 +104,6 @@
     <div class="view-shell" style="flex:1;display:flex;flex-direction:column;min-width:0">
       <section class="view active" id="view-now-playing">
         <div class="view-header"><div class="eyebrow">Your listening room</div><h1 class="view-title">Just press play.</h1><p class="view-subtitle">A little less noise. A little more music.</p></div>
-        <div class="ios-guidance" id="ios-guidance"><strong>A better home-screen shortcut</strong><p>On this iPhone, Safari continued between songs while the installed web app waited for unlock. For longer listening, use a shortcut that opens Safari.</p><button type="button" onclick="showSafariHelp()">Set up the Safari shortcut →</button></div>
         <div class="listening-grid"><div class="player-pane">
         <div class="np-container">
           <div class="np-label">Now Playing<span class="eq" id="np-eq"><i></i><i></i><i></i></span></div>
@@ -251,7 +250,7 @@
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.0.2 - text only - no album art, ever</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.0.3 - text only - no album art, ever</div></div>
           </div>
         </div>
       </section>
@@ -300,7 +299,7 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 <script id="cleanplay-spotify-sdk" data-cleanplay-sdk="true" src="https://sdk.scdn.co/spotify-player.js" defer></script>
 <script>
 'use strict';
-const APP_VERSION = '4.0.2';
+const APP_VERSION = '4.0.3';
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
 // user-read-private. CleanPlay requests that compatibility scope but never accesses,
@@ -980,9 +979,6 @@ function handleSeekKey(event){
   const offsets={ArrowLeft:-10000,ArrowRight:10000,ArrowDown:-10000,ArrowUp:10000};
   if(Object.prototype.hasOwnProperty.call(offsets,event.key)){event.preventDefault();event.stopPropagation();seekTo(Math.max(0,Math.min(state.localDuration,state.localProgress+offsets[event.key])));}
   else if(event.key==='Home'||event.key==='End'){event.preventDefault();event.stopPropagation();seekTo(event.key==='Home'?0:Math.max(0,state.localDuration-1000));}
-}
-function showSafariHelp(){
-  switchView('settings');const help=document.getElementById('safari-help');help.open=true;help.querySelector('summary').focus();help.scrollIntoView({block:'start'});
 }
 async function copyCleanPlayLink(){
   // Copy only the canonical app path, never an OAuth code or token query.
@@ -2205,8 +2201,6 @@ function resumeSession(reason,options){
 function showApp(){
   document.getElementById('setup').style.display='none';
   document.getElementById('app').classList.add('active');
-  const standalone=window.matchMedia&&window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-  document.getElementById('ios-guidance')?.classList.toggle('visible',usesIosPlaybackLifecycle()&&standalone);
   updateControls();
   const account=document.getElementById('settings-account');
   if(account&&state.user)account.textContent=(state.user.display_name||'Spotify account')+(state.user.product?' - '+state.user.product:'');

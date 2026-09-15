@@ -12,7 +12,7 @@ CleanPlay is a private, text-only Spotify controller designed for iPhone and des
 - Local, text-only **Listen Later** for tracks, albums, artists, and playlists, with JSON export/import between browsers
 - Spotify library content loads only when its section is opened
 - Responsive desktop sidebar and iPhone bottom navigation, modest icons, accessible controls, and native scrolling
-- Safari shortcut guidance, plus an optional standalone PWA and an offline app shell
+- Optional Safari shortcut help in Settings, plus a standalone PWA and an offline app shell; no automatic PWA warning above the player
 - Wake/reconnect handling for expired access tokens and short-lived Spotify SDK device IDs
 - Preserve healthy players through backgrounding; replace a player only when playback/device evidence requires it
 - Existing-player controls do not transfer or pause audio behind the scenes; cold local sessions show Play until this browser has a player

@@ -49,6 +49,20 @@ test('PWA remains standalone and the service worker ignores Spotify traffic', ()
   assert.doesNotMatch(serviceWorker, /skipWaiting\(\).*install/s);
 });
 
+test('PWA guidance is opt-in under Settings, never an automatic player banner', () => {
+  assert.doesNotMatch(html, /ios-guidance|showSafariHelp|A better home-screen shortcut/);
+  assert.doesNotMatch(css, /\.ios-guidance/);
+  const settingsHelp = html.match(/<details\b[^>]*\bid="safari-help"[^>]*>/);
+  assert.ok(settingsHelp, 'optional help remains available');
+  assert.doesNotMatch(settingsHelp[0], /\sopen(?:\s|=|>)/, 'help is collapsed by default');
+});
+
+test('release version agrees between diagnostics, About, and package metadata', () => {
+  const metadata = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.ok(html.includes(`const APP_VERSION = '${metadata.version}';`));
+  assert.ok(html.includes(`CleanPlay - v${metadata.version} - text only`));
+});
+
 test('the document owns page scrolling without a body scroll-chain trap', () => {
   assert.match(css, /html\{overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:none;/);
   for (const rule of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {

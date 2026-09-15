@@ -23,6 +23,25 @@ function deferred() {
   const promise = new Promise(done => { resolve = done; });
   return { promise, resolve };
 }
+
+test('showApp starts normal recovery without needing the removed PWA banner', () => {
+  const calls = [], elements = {
+    setup: { style: {} },
+    app: { classList: { add: value => calls.push(value) } },
+    'settings-account': { textContent: '' }
+  };
+  const context = runtime(['showApp'], {
+    state: { user: { display_name: 'Listener', product: 'premium' } },
+    document: { getElementById(id) { assert.ok(id in elements, `unexpected UI dependency: ${id}`); return elements[id]; } },
+    updateControls: () => calls.push('controls'), renderSavedLibrary: () => calls.push('saved'),
+    restoreSleepTimer: () => calls.push('sleep'), startProgressTick: () => calls.push('progress'),
+    setupMediaSession: () => calls.push('media'), resumeSession: reason => calls.push(`resume:${reason}`)
+  });
+  context.showApp();
+  assert.equal(elements.setup.style.display, 'none');
+  assert.equal(elements['settings-account'].textContent, 'Listener - premium');
+  assert.deepEqual(calls, ['active', 'controls', 'saved', 'sleep', 'progress', 'media', 'resume:manual']);
+});
 function searchRuntime() {
   const state = { searchFilter: 'track' }, input = { value: 'first' }, results = { innerHTML: '' }, requests = [];
   const context = runtime(['doSearch'], {
