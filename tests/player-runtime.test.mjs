@@ -76,6 +76,13 @@ test('a hidden iPhone keeps its player but expires the route lease and stale wor
   assert.ok(state.suspendedAt > 0);
   assert.equal(recoveryStaged, 1);
   assert.equal(pollingStopped, 1);
+
+  context.preserveLocalPlaybackOnSuspend();
+  assert.equal(state.sdkTransferEpoch, 5, 'duplicate hidden/pagehide signals must expire the route only once');
+  assert.equal(state.playerCommandSequence, 8, 'duplicate suspend signals must not cancel newer work twice');
+  assert.equal(state.fetchStateSequence, 10);
+  assert.equal(recoveryStaged, 1);
+  assert.equal(pollingStopped, 2, 'polling remains stopped for every suspend signal');
 });
 
 test('going offline expires the local route lease and cancels stale recovery work', () => {
@@ -1149,7 +1156,7 @@ test('recovery uses current polled position once polling matches the proven trac
   assert.equal(context.stageQueueRecovery().positionMs, 56000);
 });
 
-test('post-unlock transfer 404 waits through one bounded registration window then targets play', async () => {
+test('post-unlock start probes the ready exact SDK ID before transfer', async () => {
   const requests = [];
   const routeDelays = [];
   const state = {
@@ -1193,15 +1200,14 @@ test('post-unlock transfer 404 waits through one bounded registration window the
     1
   );
   assert.equal(result, true);
-  assert.equal(requests.length, 6);
-  assert.equal(requests.filter(request => request.path === '/me/player').length, 5);
-  assert.deepEqual(routeDelays, [500, 1000, 1800, 2800]);
-  assert.equal(requests.at(-1).path, '/me/player/play?device_id=fresh-device');
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].path, '/me/player/play?device_id=fresh-device');
+  assert.deepEqual(routeDelays, []);
   assert.equal(state.sdkRouteLeaseEpoch, state.sdkTransferEpoch);
   assert.equal(state.sdkDeviceUnconfirmed, false);
 });
 
-test('a local play 404 does not repeat the exhausted transfer/play chain', async () => {
+test('a local play 404 gets one registration window and one final targeted retry', async () => {
   const requests = [];
   let invalidations = 0;
   const state = {
@@ -1241,9 +1247,101 @@ test('a local play 404 does not repeat the exhausted transfer/play chain', async
     1
   );
   assert.equal(result, false);
-  assert.equal(requests.length, 6);
+  assert.equal(requests.length, 7);
   assert.equal(requests.filter(request => request.path === '/me/player').length, 5);
-  assert.equal(requests.filter(request => request.path.includes('/me/player/play')).length, 1);
+  assert.equal(requests.filter(request => request.path.includes('/me/player/play')).length, 2);
+  assert.equal(invalidations, 1);
+});
+
+test('a direct play 404 can recover after Spotify registers the SDK during transfer', async () => {
+  const requests = [];
+  const routeDelays = [];
+  let playAttempts = 0;
+  let transferAttempts = 0;
+  const state = {
+    playerCommandSequence: 1, activeDeviceId: 'fresh-device', cleanplayDeviceId: 'fresh-device',
+    sdkGeneration: 6, sdkReady: true, sdkActivated: true, webPlayer: {},
+    sdkActivationGeneration: 6, sdkActivationPromise: Promise.resolve(true),
+    sdkTransferGeneration: 0, sdkTransferEpoch: 12, sdkRouteLeaseEpoch: -1,
+    sdkDeviceUnconfirmed: false, sdkTransferPromise: null, accessToken: 'present'
+  };
+  const context = contextWith({
+    state, navigator: { onLine: true }, isAppVisible: () => true,
+    sdkRouteDelay: async delay => { routeDelays.push(delay); },
+    noteDiagnostic: () => {}, setConnectionHealth: () => {},
+    playbackTargetKind: () => 'here', reconcileDevices: async () => true,
+    ensureSdkPlaybackAudible: async () => true,
+    stageQueueRecoveryIfActive: () => {}, invalidateSdkDevice: () => {},
+    recoverPlaybackTarget: async () => false,
+    api: async (path, method, body, options) => {
+      requests.push({ path, method, body });
+      if (path.includes('/me/player/play')) {
+        playAttempts += 1;
+        if (playAttempts === 1) {
+          Object.assign(options.failureSink, { status: 404, reason: 'device_missing' });
+          return null;
+        }
+        return {};
+      }
+      transferAttempts += 1;
+      if (transferAttempts === 1) {
+        Object.assign(options.failureSink, { status: 404, reason: 'device_missing' });
+        return null;
+      }
+      return {};
+    }
+  });
+  loadFunctions(context, [
+    'sdkTransferFailureReason', 'localRouteLeaseIsCurrent', 'ensureLocalPlaybackRoute',
+    'withPlaybackTarget', 'isStartPlaybackCommand', 'expectedPlaybackUri', 'expectedPlaybackContext', 'executePlayerCommand'
+  ]);
+  assert.equal(await context.executePlayerCommand(
+    'play_track',
+    () => ({ path: context.withPlaybackTarget('/me/player/play'), method: 'PUT', body: { uris: ['spotify:track:A'] } }),
+    1
+  ), true);
+  assert.equal(playAttempts, 2);
+  assert.equal(transferAttempts, 2);
+  assert.deepEqual(routeDelays, [500, 500]);
+  assert.equal(requests[0].path, '/me/player/play?device_id=fresh-device');
+  assert.equal(requests.at(-1).path, '/me/player/play?device_id=fresh-device');
+  assert.equal(state.sdkRouteFailure, null);
+  assert.equal(state.sdkRouteLeaseEpoch, state.sdkTransferEpoch);
+});
+
+test('an already exhausted route gets only its promised direct play probe', async () => {
+  const requests = [];
+  let invalidations = 0;
+  const state = {
+    playerCommandSequence: 1, activeDeviceId: 'fresh-device', cleanplayDeviceId: 'fresh-device',
+    sdkGeneration: 6, sdkReady: true, sdkActivated: true, webPlayer: {},
+    sdkActivationGeneration: 6, sdkActivationPromise: Promise.resolve(true),
+    sdkTransferGeneration: 0, sdkTransferEpoch: 12, sdkRouteLeaseEpoch: -1,
+    sdkRouteFailure: { generation: 6, epoch: 12, status: 404 },
+    sdkDeviceUnconfirmed: false, sdkTransferPromise: null, accessToken: 'present'
+  };
+  const context = contextWith({
+    state, navigator: { onLine: true }, isAppVisible: () => true,
+    sdkRouteDelay: async () => {}, noteDiagnostic: () => {}, setConnectionHealth: () => {},
+    playbackTargetKind: () => 'here', reconcileDevices: async () => true,
+    ensureSdkPlaybackAudible: async () => true, stageQueueRecoveryIfActive: () => {},
+    invalidateSdkDevice: () => { invalidations += 1; }, recoverPlaybackTarget: async () => false,
+    api: async (path, method, body, options) => {
+      requests.push(path);
+      Object.assign(options.failureSink, { status: 404, reason: 'device_missing' });
+      return null;
+    }
+  });
+  loadFunctions(context, [
+    'sdkTransferFailureReason', 'localRouteLeaseIsCurrent', 'ensureLocalPlaybackRoute',
+    'withPlaybackTarget', 'isStartPlaybackCommand', 'expectedPlaybackUri', 'expectedPlaybackContext', 'executePlayerCommand'
+  ]);
+  assert.equal(await context.executePlayerCommand(
+    'play_track',
+    () => ({ path: context.withPlaybackTarget('/me/player/play'), method: 'PUT', body: { uris: ['spotify:track:A'] } }),
+    1
+  ), false);
+  assert.deepEqual(requests, ['/me/player/play?device_id=fresh-device']);
   assert.equal(invalidations, 1);
 });
 
@@ -1396,6 +1494,33 @@ test('a transient token failure is not mislabeled as an auth 401', async () => {
   assert.equal(await context.api('/me/player', 'GET', null, { silent: true, failureSink: failure }), null);
   assert.equal(failure.status, 0);
   assert.equal(failure.reason, 'network');
+});
+
+test('API failure diagnostics identify the safe playback command class', async () => {
+  const diagnostics = [];
+  const failure = {};
+  const state = { accessToken: 'redacted', lastTokenResult: { status: 'success' } };
+  const context = contextWith({
+    state,
+    ensureToken: async () => true,
+    fetchWithTimeout: async () => ({
+      status: 404,
+      ok: false,
+      json: async () => ({ error: { reason: 'NO_ACTIVE_DEVICE', message: 'Device not found' } })
+    }),
+    logDiagnostic: (...args) => diagnostics.push(args),
+    navigator: { onLine: true }
+  });
+  loadFunctions(context, ['api']);
+  assert.equal(await context.api('/me/player', 'PUT', { device_ids: ['redacted'], play: false }, {
+    silent: true,
+    failureSink: failure,
+    diagnosticCommand: 'transfer'
+  }), null);
+  assert.equal(failure.reason, 'device_missing');
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0][0], 'api_error');
+  assert.equal(diagnostics[0][1].command, 'transfer');
 });
 
 test('visible, pageshow and focus signals coalesce into one foreground recovery', () => {

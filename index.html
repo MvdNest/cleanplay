@@ -250,7 +250,7 @@
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.0.3 - text only - no album art, ever</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.0.4 - text only - no album art, ever</div></div>
           </div>
         </div>
       </section>
@@ -299,7 +299,7 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 <script id="cleanplay-spotify-sdk" data-cleanplay-sdk="true" src="https://sdk.scdn.co/spotify-player.js" defer></script>
 <script>
 'use strict';
-const APP_VERSION = '4.0.3';
+const APP_VERSION = '4.0.4';
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
 // user-read-private. CleanPlay requests that compatibility scope but never accesses,
@@ -1314,6 +1314,7 @@ Object.assign(state,{
   playerCommandTail:null,
   fetchStateSequence:0,
   suspendedAt:0,
+  suspendActive:false,
   lastSuspendDurationMs:0,
   sdkProgressCheckSequence:0,
   needsPlaybackResume:false
@@ -1950,9 +1951,16 @@ async function ensureLocalPlaybackRoute(generation,options){
   }
   const routeEpoch=state.sdkTransferEpoch||0;
   const failedRoute=state.sdkRouteFailure;
-  if(failedRoute&&failedRoute.generation===generation&&failedRoute.epoch===routeEpoch&&failedRoute.status===404){
+  if(!force&&failedRoute&&failedRoute.generation===generation&&failedRoute.epoch===routeEpoch&&failedRoute.status===404){
     return allowDirectPlay&&state.sdkReady&&state.sdkActivated&&!!state.cleanplayDeviceId&&navigator.onLine!==false&&isAppVisible();
   }
+  // A ready, activated SDK device is already a valid target for Start
+  // Playback. Probe it before making transfer a mandatory gate: Spotify does
+  // not guarantee ordering between Player endpoints, and its transfer registry
+  // can temporarily lag the SDK's own ready event. If this exact-ID play gets
+  // a 404, executePlayerCommand runs one bounded transfer window and retries
+  // the play once.
+  if(!force&&allowDirectPlay&&state.sdkReady&&state.sdkActivated&&state.webPlayer&&state.cleanplayDeviceId&&navigator.onLine!==false&&isAppVisible())return true;
   let work;
   work=(async function(){
     const activation=state.sdkActivationGeneration===generation?state.sdkActivationPromise:null;
@@ -1981,7 +1989,7 @@ async function ensureLocalPlaybackRoute(generation,options){
       if(!routeIsCurrent())return false;
       transferFailure={};
       transferAttempts+=1;
-      const result=await api('/me/player','PUT',{device_ids:[deviceId],play:false},{silent:true,failureSink:transferFailure});
+      const result=await api('/me/player','PUT',{device_ids:[deviceId],play:false},{silent:true,failureSink:transferFailure,diagnosticCommand:'transfer'});
       if(!routeIsCurrent())return false;
       if(result!==null){
         transferred=true;
@@ -2459,7 +2467,7 @@ async function executePlayerCommand(command,requestFactory,commandId){
     const localCommand=!!initialLocal&&!!commandDeviceId&&commandDeviceId===state.cleanplayDeviceId;
     if(localCommand)state.activeDeviceId=commandDeviceId;
     const request=requestFactory(),failure={};
-    const result=await api(request.path,request.method||'PUT',request.body===undefined?null:request.body,{silent:true,failureSink:failure});
+    const result=await api(request.path,request.method||'PUT',request.body===undefined?null:request.body,{silent:true,failureSink:failure,diagnosticCommand:command});
     if(!isCurrentCommand())return false;
     if(localCommand&&(commandSdkGeneration!==state.sdkGeneration||commandDeviceId!==state.cleanplayDeviceId))return false;
     if(result!==null){
@@ -2484,6 +2492,19 @@ async function executePlayerCommand(command,requestFactory,commandId){
     }
     const missingDevice=failure.status===404&&(failure.reason==='device_missing'||localCommand);
     if(missingDevice&&localCommand){
+      const routeFailure=state.sdkRouteFailure;
+      const routeAlreadyExhausted=!!(routeFailure&&routeFailure.status===404&&routeFailure.generation===commandSdkGeneration&&routeFailure.epoch===state.sdkTransferEpoch);
+      if(isStartCommand&&attempt===0&&!routeAlreadyExhausted&&commandSdkGeneration===state.sdkGeneration&&commandDeviceId===state.cleanplayDeviceId){
+        noteDiagnostic('playback','command_retry',{command:command,status:404,attempt:1,reason:'device_missing',target:'here',outcome:'retry'});
+        // The direct exact-ID start is the fastest path for a freshly ready
+        // SDK device. If Spotify has not propagated that ID yet, give its
+        // transfer registry one bounded window, then retry the intended start
+        // exactly once even when transfer itself still reports 404.
+        const registrationReady=await ensureLocalPlaybackRoute(commandSdkGeneration,{force:true,allowDirectPlay:true});
+        if(!isCurrentCommand())return false;
+        if(commandSdkGeneration!==state.sdkGeneration||commandDeviceId!==state.cleanplayDeviceId)return false;
+        if(registrationReady)continue;
+      }
       // This exact local ID failed authoritatively. Never turn an ordinary
       // control into transfer/start retries that could restart or skip audio.
       // Preserve the queue and let the next Play tap activate a fresh player.
@@ -3426,6 +3447,7 @@ async function verifyUser(guard){
 function verifyIdentityFirst(guard){return verifyUser(guard);}
 async function api(path,method='GET',body=null,callerOpts){
   const options=callerOpts&&typeof callerOpts==='object'?callerOpts:{},silent=!!options.silent,failureSink=options.failureSink;
+  const diagnosticCommand=String(options.diagnosticCommand||'none');
   const fail=function(status,reason){
     if(failureSink&&typeof failureSink==='object'){
       failureSink.status=status;
@@ -3437,7 +3459,7 @@ async function api(path,method='GET',body=null,callerOpts){
     const tokenResult=state.lastTokenResult||{},transient=tokenResult.status==='transient';
     const tokenStatus=transient?(Number(tokenResult.httpStatus)||0):401;
     fail(tokenStatus,transient?'network':'auth');
-    if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:transient?'network':'api',status:tokenStatus,reason:transient?'network':'auth',outcome:'degraded'});
+    if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:transient?'network':'api',status:tokenStatus,reason:transient?'network':'auth',command:diagnosticCommand,outcome:'degraded'});
     return null;
   }
   const request={method:method,headers:{Authorization:'Bearer '+state.accessToken}};
@@ -3446,7 +3468,7 @@ async function api(path,method='GET',body=null,callerOpts){
     const response=await fetchWithTimeout('https://api.spotify.com/v1'+path,request,12000);
     if(response.status===401){
       fail(401,'auth');
-      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:401,reason:'auth',attempt:options._retried?2:1,outcome:options._retried?'failed':'retry'});
+      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:401,reason:'auth',command:diagnosticCommand,attempt:options._retried?2:1,outcome:options._retried?'failed':'retry'});
       if(options._retried){
         if(!silent)toast('Spotify rejected the refreshed session. Reconnect if this continues.','error');
         return null;
@@ -3458,14 +3480,14 @@ async function api(path,method='GET',body=null,callerOpts){
     }
     if(response.status===429){
       fail(429,'rate_limit');
-      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:429,reason:'manual',outcome:'degraded'});
+      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:429,reason:'manual',command:diagnosticCommand,outcome:'degraded'});
       if(!silent)toast('Rate-limited - slow down','error');
       return null;
     }
     if(response.status===403){
       fail(403,'forbidden');
       let message='';try{const errorBody=await response.json();message=errorBody&&errorBody.error&&errorBody.error.message||'';}catch{}
-      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:403,reason:'manual',outcome:'failed'});
+      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:403,reason:'manual',command:diagnosticCommand,outcome:'failed'});
       if(!silent)toast(/premium/i.test(message)?'Premium required for this action':'Restricted by Spotify','error');
       return null;
     }
@@ -3483,7 +3505,7 @@ async function api(path,method='GET',body=null,callerOpts){
         }else failureReason='not_found';
       }
       fail(response.status,failureReason);
-      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:response.status,reason:'manual',outcome:'failed'});
+      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:response.status,reason:'manual',command:diagnosticCommand,outcome:'failed'});
       if(!silent)toast('Spotify request failed ('+response.status+')','error');
       return null;
     }
@@ -3492,7 +3514,7 @@ async function api(path,method='GET',body=null,callerOpts){
     try{return JSON.parse(text);}catch{return {};}
   }catch{
     fail(0,'network');
-    if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'network',reason:'manual',outcome:'degraded'});
+    if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'network',reason:'manual',command:diagnosticCommand,outcome:'degraded'});
     if(!silent)toast(navigator.onLine===false?'You are offline':'Network error - your sign-in is still saved','error');
     return null;
   }
@@ -3546,8 +3568,13 @@ function preserveLocalPlaybackOnSuspend(){
   // Never disconnect while hidden: that would stop a queue that iOS still lets
   // play. Expire only the route lease and retain recovery state. Elapsed time
   // alone does not prove that Spotify retired a player that may still be heard.
+  if(state.suspendActive){
+    stopPolling();
+    return false;
+  }
+  state.suspendActive=true;
+  if(!state.suspendedAt)state.suspendedAt=Date.now();
   if(state.preferredTarget.kind==='here'&&state.webPlayer&&state.cleanplayDeviceId){
-    if(!state.suspendedAt&&!isAppVisible())state.suspendedAt=Date.now();
     stageQueueRecoveryIfActive(true);
     state.sdkTransferEpoch=(state.sdkTransferEpoch||0)+1;
     state.sdkTransferPromise=null;
@@ -3561,6 +3588,7 @@ function preserveLocalPlaybackOnSuspend(){
 function consumeLocalSuspend(){
   const started=Number(state.suspendedAt)||0;
   state.suspendedAt=0;
+  state.suspendActive=false;
   const duration=started?Math.max(0,Date.now()-started):0;
   state.lastSuspendDurationMs=duration;
   // Safari can keep advancing the queue while locked. Preserve the generation
@@ -3598,6 +3626,7 @@ function handleOffline(){
 }
 window.addEventListener('offline',handleOffline);
 window.addEventListener('online',function(){
+  if(isAppVisible())consumeLocalSuspend();
   noteDiagnostic('network','online',{reason:'online',target:state.preferredTarget.kind,outcome:'retry'});
   scheduleForegroundResume('online');
 });
