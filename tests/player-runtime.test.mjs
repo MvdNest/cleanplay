@@ -45,6 +45,8 @@ function contextWith(values = {}) {
 function loadFunctions(context, names) {
   const dependencies = names.includes('togglePlay') ? ['localPlaybackNeedsStart', 'playbackControlIsPlaying'] : [];
   if(names.includes('executePlayerCommand'))dependencies.push('isStartPlaybackCommand');
+  if(names.includes('api'))dependencies.push('diagnosticRequestCategory');
+  if(names.includes('resumeSession'))dependencies.push('localRouteLeaseIsCurrent');
   new vm.Script([...new Set([...dependencies, ...names])].map(extractFunction).join('\n')).runInContext(context);
 }
 
@@ -165,6 +167,100 @@ test('a desktop return after 36 minutes and two missing discovery rows preserves
   assert.equal(state.cleanplayDeviceId, 'desktop-id');
   assert.equal(state.sdkDeviceUnconfirmed, false);
   assert.equal(state.needsSdkRecovery, false);
+});
+
+function resumeRuntime(overrides = {}, deviceReady = true) {
+  const diagnostics = [], health = [];
+  const state = {
+    preferredTarget: { kind: 'here' }, resumeGeneration: 0,
+    sdkGeneration: 2, webPlayer: {}, sdkReady: true, sdkActivated: true, cleanplayDeviceId: 'local-id',
+    sdkTransferGeneration: 2, sdkTransferEpoch: 3, sdkRouteLeaseEpoch: 2,
+    ...overrides
+  };
+  const context = contextWith({
+    state, navigator: { onLine: true }, window: { Spotify: { Player() {} } },
+    isAppVisible: () => true, ensureToken: async () => true, verifyIdentityFirst: async () => true,
+    reconcileDevices: async () => deviceReady, fetchState: async () => true,
+    startPolling() {}, noteDiagnostic: (...args) => diagnostics.push(args),
+    setConnectionHealth: (...args) => health.push(args), loadSpotifySdk: async () => true,
+    setTimeout: (callback, delay) => setTimeout(callback, delay === 450 ? 0 : delay)
+  });
+  loadFunctions(context, ['resumeSession']);
+  return { context, state, diagnostics, health };
+}
+
+test('a cold session refresh reports needs_gesture without claiming playback resumed', async () => {
+  const { context, diagnostics, health } = resumeRuntime({ webPlayer: null, sdkReady: false, cleanplayDeviceId: null }, false);
+  assert.equal(await context.resumeSession('manual'), true);
+  assert.deepEqual(diagnostics.map(([, event]) => event), ['resume_start', 'session_refreshed']);
+  assert.equal(diagnostics.at(-1)[2].outcome, 'ok');
+  assert.equal(diagnostics.at(-1)[2].playbackReadiness, 'needs_gesture');
+  assert.equal(health.at(-1)[1], 'Tap play');
+});
+
+test('discovery and remembered metadata cannot make an expired local route ready', async () => {
+  const { context, diagnostics, health } = resumeRuntime({ currentTrackUri: 'spotify:track:remembered' });
+  assert.equal(await context.resumeSession('visible'), true);
+  assert.equal(diagnostics.at(-1)[1], 'session_refreshed');
+  assert.equal(diagnostics.at(-1)[2].playbackReadiness, 'unverified');
+  assert.equal(health.at(-1)[1], 'Spotify connected');
+});
+
+test('a confirmed current local route is ready unless audio still needs a gesture', async () => {
+  for (const flags of [{}, { needsSdkRecovery: true }, { sdkDeviceUnconfirmed: true }, { needsPlaybackResume: true }, { sdkReady: false }, { sdkActivated: false }, { cleanplayDeviceId: null }]) {
+    const { context, diagnostics, health } = resumeRuntime({ sdkRouteLeaseEpoch: 3, ...flags });
+    assert.equal(await context.resumeSession('visible'), true);
+    const expected = Object.keys(flags).length ? 'needs_gesture' : 'ready';
+    assert.equal(diagnostics.at(-1)[2].playbackReadiness, expected, JSON.stringify(flags));
+    assert.equal(health.at(-1)[1], expected === 'ready' ? 'Player connected' : 'Tap play');
+  }
+});
+
+test('two missing discovery rows preserve the player and report an unverified route', async () => {
+  const { context, state, diagnostics, health } = resumeRuntime({ sdkRouteLeaseEpoch: 3 }, false);
+  const player = state.webPlayer;
+  assert.equal(await context.resumeSession('visible'), true);
+  assert.equal(state.webPlayer, player);
+  assert.equal(state.cleanplayDeviceId, 'local-id');
+  assert.equal(state.sdkGeneration, 2);
+  assert.equal(diagnostics.at(-1)[2].playbackReadiness, 'unverified');
+  assert.equal(health.at(-1)[1], 'Spotify connected');
+});
+
+test('remote session refresh distinguishes an available device from no device', async () => {
+  for (const deviceReady of [true, false]) {
+    const { context, diagnostics } = resumeRuntime({ preferredTarget: { kind: 'remote' }, webPlayer: null }, deviceReady);
+    assert.equal(await context.resumeSession('visible'), true);
+    assert.equal(diagnostics.at(-1)[1], 'session_refreshed');
+    assert.equal(diagnostics.at(-1)[2].playbackReadiness, deviceReady ? 'ready' : 'no_device');
+  }
+});
+
+test('a failed playback-state read cannot emit session_refreshed or ready', async () => {
+  const { context, diagnostics, health } = resumeRuntime({ sdkRouteLeaseEpoch: 3 });
+  context.fetchState = async () => false;
+  assert.equal(await context.resumeSession('visible'), false);
+  assert.equal(diagnostics.some(([, event]) => event === 'session_refreshed'), false);
+  assert.equal(diagnostics.at(-1)[1], 'resume_degraded');
+  assert.equal(health.at(-1)[0], 'error');
+});
+
+test('a recovery timeout stays correlated with its starting generation', async () => {
+  const { context, state } = resumeRuntime();
+  const diagnostics = [];
+  let timeout;
+  context.ensureToken = () => new Promise(() => {});
+  context.setTimeout = callback => { timeout = callback; return 1; };
+  context.clearTimeout = () => {};
+  context.noteDiagnostic = (category, event) => diagnostics.push({ event, generation: state.resumeGeneration });
+  const work = context.resumeSession('visible');
+  timeout();
+  assert.equal(await work, false);
+  assert.deepEqual(diagnostics, [
+    { event: 'resume_start', generation: 1 },
+    { event: 'resume_degraded', generation: 1 }
+  ]);
+  assert.equal(state.resumeGeneration, 2, 'timeout still invalidates late work');
 });
 
 test('iPad desktop user agent is still identified as an iOS browser', () => {
@@ -1253,6 +1349,54 @@ test('a local play 404 gets one registration window and one final targeted retry
   assert.equal(invalidations, 1);
 });
 
+test('hiding after four transfer 404s cancels the final retry without replacing the SDK player', async () => {
+  const requests = [], delays = [];
+  const player = {};
+  let visible = true;
+  const state = {
+    preferredTarget: { kind: 'here' }, playerCommandSequence: 1,
+    activeDeviceId: 'local-id', cleanplayDeviceId: 'local-id', webPlayer: player,
+    sdkGeneration: 2, sdkReady: true, sdkActivated: true,
+    sdkTransferGeneration: 0, sdkTransferEpoch: 4, sdkRouteLeaseEpoch: -1,
+    sdkDeviceUnconfirmed: false, sdkTransferPromise: null, accessToken: 'present'
+  };
+  let context;
+  context = contextWith({
+    state, navigator: { onLine: true }, isAppVisible: () => visible,
+    sdkRouteDelay: async delay => {
+      delays.push(delay);
+      if (delay === 2800) {
+        visible = false;
+        context.preserveLocalPlaybackOnSuspend();
+      }
+    },
+    noteDiagnostic() {}, setConnectionHealth() {}, playbackTargetKind: () => 'here',
+    stageQueueRecoveryIfActive() {}, stopPolling() {},
+    invalidateSdkDevice() { throw new Error('hidden recovery must preserve the player'); },
+    recoverPlaybackTarget() { throw new Error('cancelled command must not recover another route'); },
+    ensureSdkPlaybackAudible() { throw new Error('failed requests cannot confirm playback'); },
+    api: async (path, method, body, options) => {
+      requests.push(path);
+      Object.assign(options.failureSink, { status: 404, reason: 'device_missing' });
+      return null;
+    }
+  });
+  loadFunctions(context, [
+    'sdkTransferFailureReason', 'localRouteLeaseIsCurrent', 'ensureLocalPlaybackRoute',
+    'withPlaybackTarget', 'expectedPlaybackUri', 'expectedPlaybackContext', 'executePlayerCommand',
+    'preserveLocalPlaybackOnSuspend'
+  ]);
+  assert.equal(await context.executePlayerCommand('play_artist', () => ({
+    path: context.withPlaybackTarget('/me/player/play'), method: 'PUT', body: { context_uri: 'spotify:artist:selected' }
+  }), 1), false);
+  assert.deepEqual(requests, ['/me/player/play?device_id=local-id', '/me/player', '/me/player', '/me/player', '/me/player']);
+  assert.deepEqual(delays, [500, 1000, 1800, 2800]);
+  assert.equal(state.webPlayer, player);
+  assert.equal(state.sdkGeneration, 2);
+  assert.equal(state.cleanplayDeviceId, 'local-id');
+  assert.equal(state.sdkTransferPromise, null);
+});
+
 test('a direct play 404 can recover after Spotify registers the SDK during transfer', async () => {
   const requests = [];
   const routeDelays = [];
@@ -1461,6 +1605,7 @@ test('concurrent token refresh callers share one request', async () => {
 test('a Web API 401 refreshes once and replays the request once', async () => {
   let fetches = 0;
   let refreshes = 0;
+  const diagnostics = [];
   const state = { accessToken: 'redacted', lastTokenResult: { status: 'success' } };
   const context = contextWith({
     state,
@@ -1470,7 +1615,7 @@ test('a Web API 401 refreshes once and replays the request once', async () => {
       fetches += 1;
       return fetches === 1 ? { status: 401, ok: false } : { status: 204, ok: true };
     },
-    logDiagnostic: () => {},
+    logDiagnostic: (...args) => diagnostics.push(args),
     toast: () => {},
     navigator: { onLine: true }
   });
@@ -1479,21 +1624,26 @@ test('a Web API 401 refreshes once and replays the request once', async () => {
   assert.equal(result && Object.keys(result).length, 0);
   assert.equal(fetches, 2);
   assert.equal(refreshes, 1);
+  assert.equal(diagnostics[0][1].request, 'player_state');
+  assert.equal(diagnostics[0][1].reason, 'auth');
 });
 
 test('a transient token failure is not mislabeled as an auth 401', async () => {
   const failure = {};
+  const diagnostics = [];
   const state = { accessToken: 'redacted', lastTokenResult: { status: 'transient', reason: 'network' } };
   const context = contextWith({
     state,
     ensureToken: async () => false,
-    logDiagnostic: () => {},
+    logDiagnostic: (...args) => diagnostics.push(args),
     navigator: { onLine: true }
   });
   loadFunctions(context, ['api']);
   assert.equal(await context.api('/me/player', 'GET', null, { silent: true, failureSink: failure }), null);
   assert.equal(failure.status, 0);
   assert.equal(failure.reason, 'network');
+  assert.equal(diagnostics[0][1].request, 'player_state');
+  assert.equal(diagnostics[0][1].reason, 'network');
 });
 
 test('API failure diagnostics identify the safe playback command class', async () => {
@@ -1521,6 +1671,52 @@ test('API failure diagnostics identify the safe playback command class', async (
   assert.equal(diagnostics.length, 1);
   assert.equal(diagnostics[0][0], 'api_error');
   assert.equal(diagnostics[0][1].command, 'transfer');
+  assert.equal(diagnostics[0][1].request, 'player_state');
+  assert.equal(diagnostics[0][1].reason, 'device_missing');
+});
+
+test('API diagnostics retain classified failure reasons without Spotify error text or request values', async () => {
+  const cases = [
+    { status: 403, path: '/artists/privateArtist', reason: 'forbidden', request: 'artist' },
+    { status: 429, path: '/search?q=private-search', reason: 'rate_limit', request: 'search' },
+    { status: 404, path: '/albums/privateAlbum', reason: 'not_found', request: 'album' },
+    { status: 500, path: '/me/player/devices', reason: 'unknown', request: 'devices' },
+    { status: 0, path: '/me/player/queue?uri=spotify:track:private-track', reason: 'network', request: 'queue' }
+  ];
+  for (const sample of cases) {
+    const diagnostics = [], failure = {};
+    const context = contextWith({
+      state: { accessToken: 'private-token' }, ensureToken: async () => true,
+      fetchWithTimeout: async () => {
+        if (!sample.status) throw new Error('private-network-message');
+        return { status: sample.status, ok: false, json: async () => ({ error: { message: 'private-message' } }) };
+      },
+      logDiagnostic: (...args) => diagnostics.push(args), navigator: { onLine: true }
+    });
+    loadFunctions(context, ['api']);
+    assert.equal(await context.api(sample.path, 'GET', null, { silent: true, failureSink: failure }), null);
+    assert.equal(diagnostics.length, 1);
+    assert.equal(diagnostics[0][1].reason, sample.reason);
+    assert.equal(diagnostics[0][1].request, sample.request);
+    assert.doesNotMatch(JSON.stringify(diagnostics), /private-|spotify:track|\/artists\//);
+  }
+});
+
+test('request classification strips query values and never returns identifiers or arbitrary labels', () => {
+  const context = contextWith();
+  loadFunctions(context, ['diagnosticRequestCategory']);
+  const paths = [
+    ['/me/player?private=value', 'player_state'], ['/me/player/devices?private=value', 'devices'],
+    ['/me/player/play?device_id=private-device', 'playback'], ['/me/player/queue?uri=private-track', 'queue'],
+    ['/artists/privateArtist', 'artist'], ['/albums/privateAlbum/tracks', 'album'],
+    ['/playlists/privatePlaylist/items?fields=private-fields', 'playlist'],
+    ['/me/tracks?private=value', 'library'], ['/search?q=private-query', 'search'], ['/me', 'profile'],
+    ['/private-label?q=/artists/private-artist', 'other']
+  ];
+  for (const [path, expected] of paths) {
+    assert.equal(context.diagnosticRequestCategory(path), expected, path);
+  }
+  assert.doesNotMatch(JSON.stringify(paths.map(([path]) => context.diagnosticRequestCategory(path))), /private|\//);
 });
 
 test('visible, pageshow and focus signals coalesce into one foreground recovery', () => {
@@ -1712,7 +1908,7 @@ test('a volume input whose target changed during debounce sends no command to th
   await timer();
 });
 
-test('diagnostics v2 keeps correlation fields and drops sensitive input', () => {
+function diagnosticRuntime() {
   const blockStart = lines.findIndex(line => line.includes("KEYS.diagnostics = 'cp_diag_v2'"));
   const sanitizerStart = lines.findIndex(line => /^function sanitizeDiagnosticEntry\(/.test(line));
   assert.ok(blockStart >= 0 && sanitizerStart > blockStart);
@@ -1723,11 +1919,17 @@ test('diagnostics v2 keeps correlation fields and drops sensitive input', () => 
     Uint8Array
   });
   new vm.Script(`${diagnosticPrelude}\n${extractFunction('sanitizeDiagnosticEntry')}`).runInContext(context);
+  return context;
+}
+
+test('diagnostics v2 keeps correlation fields and drops sensitive input', () => {
+  const context = diagnosticRuntime();
   const entry = context.sanitizeDiagnosticEntry({
     ts: Date.now(), session: '070707070707', seq: 12, category: 'playback', event: 'command_ok',
     status: 204, attempt: 1, reason: 'gesture', target: 'here', outcome: 'ok',
     command: 'play_track', sdkGeneration: 5, resumeGeneration: 2, routeEpoch: 8,
     durationMs: 640, audible: true, progress: 'advanced', surface: 'standalone',
+    request: 'playback', playbackReadiness: 'ready',
     token: 'must-not-survive', deviceId: 'must-not-survive', uri: 'must-not-survive', name: 'must-not-survive'
   });
   assert.equal(entry.duration, 'lt1s');
@@ -1736,9 +1938,35 @@ test('diagnostics v2 keeps correlation fields and drops sensitive input', () => 
   assert.equal(entry.surface, 'standalone');
   assert.equal(entry.command, 'play_track');
   assert.equal(entry.sdkGeneration, 5);
+  assert.equal(entry.request, 'playback');
+  assert.equal(entry.playbackReadiness, 'ready');
   assert.equal(context.sanitizeDiagnosticEntry({
     ts: Date.now(), category: 'lifecycle', event: 'visible', duration: 'gte10s'
   }).duration, 'gte10s');
   const serialized = JSON.stringify(entry);
   assert.doesNotMatch(serialized, /must-not-survive|token|deviceId|uri|name/);
+});
+
+test('diagnostics allowlist request and readiness labels and safely import older events', () => {
+  const context = diagnosticRuntime();
+  for (const playbackReadiness of ['ready', 'needs_gesture', 'unverified', 'no_device', 'unknown']) {
+    const entry = context.sanitizeDiagnosticEntry({
+      ts: Date.now(), category: 'lifecycle', event: 'session_refreshed', request: 'artist', playbackReadiness
+    });
+    assert.equal(entry.event, 'session_refreshed');
+    assert.equal(entry.request, 'artist');
+    assert.equal(entry.playbackReadiness, playbackReadiness);
+  }
+  const hostile = context.sanitizeDiagnosticEntry({
+    ts: Date.now(), request: '/artists/private-id?token=private-token',
+    playbackReadiness: 'private-track-name', reason: 'private-email@example.com'
+  });
+  assert.equal(hostile.request, 'none');
+  assert.equal(hostile.playbackReadiness, 'unknown');
+  assert.doesNotMatch(JSON.stringify(hostile), /private-|token|@|\/artists/);
+  const legacy = context.sanitizeDiagnosticEntry({ ts: Date.now(), category: 'lifecycle', event: 'resume_ok' });
+  assert.equal(legacy.event, 'resume_ok');
+  assert.equal(legacy.request, 'none');
+  assert.equal(legacy.playbackReadiness, 'unknown');
+  assert.equal(context.sanitizeDiagnosticEntry({ ts: Date.now(), reason: 'not_found' }).reason, 'not_found');
 });

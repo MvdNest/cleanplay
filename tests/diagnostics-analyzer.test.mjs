@@ -77,3 +77,140 @@ test('a resume interrupted by another hide is not reported as a wake failure', (
   });
   assert.equal(report.findings.some(finding => finding.code === 'wake_recovery'), false);
 });
+
+function scopedEvent(event, extra = {}) {
+  return { ts: 1000, session: 'synthetic-session', sdkGeneration: 2, resumeGeneration: 3, routeEpoch: 1, visibility: 'visible', event, ...extra };
+}
+
+function analyzeSequence(events) {
+  return analyzeDiagnostics({ version: 2, events: events.map((event, index) => ({ ...event, ts: 1000 + index })) });
+}
+
+test('session_refreshed completes metadata recovery without claiming audible playback', () => {
+  const report = analyzeSequence([
+    scopedEvent('resume_start', { outcome: 'retry' }),
+    scopedEvent('resume_degraded', { category: 'recovery', outcome: 'degraded' }),
+    scopedEvent('session_refreshed', { outcome: 'ok', playbackReadiness: 'needs_gesture' }),
+    scopedEvent('resume_start', { resumeGeneration: 4, outcome: 'retry' })
+  ]);
+  assert.equal(report.findings.some(finding => finding.code === 'wake_recovery'), false);
+  assert.deepEqual(report.playbackReadiness, { needs_gesture: 1 });
+  assert.equal(report.events.command_ok, undefined);
+});
+
+test('legacy resume_ok still completes a matching state refresh', () => {
+  const report = analyzeSequence([
+    scopedEvent('resume_start'),
+    scopedEvent('resume_ok', { outcome: 'ok' }),
+    scopedEvent('resume_start', { resumeGeneration: 4 })
+  ]);
+  assert.equal(report.findings.some(finding => finding.code === 'wake_recovery'), false);
+});
+
+test('a snapshot ending during recovery is not reported as a completed failure', () => {
+  const report = analyzeSequence([
+    scopedEvent('resume_start'),
+    scopedEvent('resume_degraded', { category: 'recovery', outcome: 'degraded' })
+  ]);
+  assert.equal(report.findings.some(finding => finding.code === 'wake_recovery'), false);
+});
+
+test('another session or stale resume generation cannot complete a foreground refresh', () => {
+  for (const extra of [{ session: 'another-session' }, { resumeGeneration: 2 }]) {
+    const report = analyzeSequence([
+      scopedEvent('resume_start'),
+      scopedEvent('session_refreshed', { ...extra, outcome: 'ok' }),
+      scopedEvent('resume_start', { resumeGeneration: 4 })
+    ]);
+    const finding = report.findings.find(finding => finding.code === 'wake_recovery');
+    assert.ok(finding);
+    assert.match(finding.summary, /^1 foreground state-refresh attempt/);
+  }
+});
+
+test('an explicit foreground state-refresh failure is reported', () => {
+  const report = analyzeSequence([
+    scopedEvent('resume_start'),
+    scopedEvent('resume_degraded', { category: 'lifecycle', outcome: 'degraded' })
+  ]);
+  assert.ok(report.findings.some(finding => finding.code === 'wake_recovery'));
+});
+
+function transferRetry(attempt, extra = {}) {
+  return scopedEvent('sdk_transfer', { status: 404, reason: 'device_missing', attempt, outcome: 'retry', ...extra });
+}
+
+function routeRecovery(events) {
+  return analyzeSequence(events).findings.find(finding => finding.code === 'route_registration');
+}
+
+test('four transfer rejections followed by hiding are one interrupted window', () => {
+  const finding = routeRecovery([
+    ...[1, 2, 3, 4].map(attempt => transferRetry(attempt)),
+    scopedEvent('hidden', { visibility: 'hidden', resumeGeneration: 4, routeEpoch: 2 })
+  ]);
+  assert.deepEqual(finding.recovery, { recovered: 0, interrupted: 1, exhausted: 0, unresolved: 0 });
+  assert.match(finding.summary, /rejected.*unavailable/);
+  assert.doesNotMatch(finding.summary, /never registered|endless|had not registered/);
+});
+
+test('only an explicit terminal transfer failure establishes exhausted retries', () => {
+  const finding = routeRecovery([
+    transferRetry(1), transferRetry(2), transferRetry(3), transferRetry(4),
+    transferRetry(5, { outcome: 'degraded' }),
+    scopedEvent('hidden', { visibility: 'hidden', resumeGeneration: 4 })
+  ]);
+  assert.deepEqual(finding.recovery, { recovered: 0, interrupted: 0, exhausted: 1, unresolved: 0 });
+  const pending = routeRecovery([transferRetry(1), transferRetry(2), transferRetry(3), transferRetry(4)]);
+  assert.deepEqual(pending.recovery, { recovered: 0, interrupted: 0, exhausted: 0, unresolved: 1 });
+});
+
+test('matching transfer or targeted start success establishes route recovery', () => {
+  for (const success of [
+    scopedEvent('sdk_transfer', { outcome: 'ok' }),
+    scopedEvent('command_ok', { outcome: 'ok', target: 'here', command: 'play_artist' })
+  ]) {
+    assert.deepEqual(routeRecovery([transferRetry(1), success]).recovery,
+      { recovered: 1, interrupted: 0, exhausted: 0, unresolved: 0 });
+  }
+});
+
+test('route recovery never borrows success from another session or generation', () => {
+  const otherSession = routeRecovery([
+    transferRetry(1),
+    scopedEvent('sdk_transfer', { session: 'another-session', outcome: 'ok' })
+  ]);
+  assert.deepEqual(otherSession.recovery, { recovered: 0, interrupted: 0, exhausted: 0, unresolved: 1 });
+  for (const extra of [{ sdkGeneration: 4 }, { routeEpoch: 2 }]) {
+    const finding = routeRecovery([transferRetry(1), scopedEvent('sdk_transfer', { ...extra, outcome: 'ok' })]);
+    assert.deepEqual(finding.recovery, { recovered: 0, interrupted: 1, exhausted: 0, unresolved: 0 });
+  }
+});
+
+test('a fresh transfer window on the same route cannot resolve an earlier incomplete window', () => {
+  const finding = routeRecovery([
+    transferRetry(1), transferRetry(2), transferRetry(1),
+    scopedEvent('sdk_transfer', { outcome: 'ok' })
+  ]);
+  assert.deepEqual(finding.recovery, { recovered: 1, interrupted: 0, exhausted: 0, unresolved: 1 });
+});
+
+test('a stale route result cannot interrupt a newer transfer window', () => {
+  const finding = routeRecovery([
+    transferRetry(1),
+    scopedEvent('sdk_transfer', { sdkGeneration: 1, resumeGeneration: 2, routeEpoch: 0, outcome: 'ok' }),
+    transferRetry(2),
+    scopedEvent('sdk_transfer', { outcome: 'ok' })
+  ]);
+  assert.deepEqual(finding.recovery, { recovered: 1, interrupted: 0, exhausted: 0, unresolved: 0 });
+});
+
+test('a newer resume generation can share the same SDK transfer window', () => {
+  const finding = routeRecovery([
+    transferRetry(1),
+    scopedEvent('command_retry', { resumeGeneration: 4, reason: 'gesture', outcome: 'retry' }),
+    transferRetry(2, { resumeGeneration: 4 }),
+    scopedEvent('sdk_transfer', { resumeGeneration: 4, outcome: 'ok' })
+  ]);
+  assert.deepEqual(finding.recovery, { recovered: 1, interrupted: 0, exhausted: 0, unresolved: 0 });
+});

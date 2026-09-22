@@ -168,6 +168,7 @@ CleanPlay **does not call the generic writes**. Listen Later is local under `cp_
 - Development Mode exposes item contents only for playlists the user owns or collaborates on. Other playlists may provide metadata/context but no enumerable list.
 - Search defaults to 5 and allows at most 10 results per request; paginate with `offset`.
 - Artist top tracks, several bulk/browse/public-user endpoints, and some response fields were removed or restricted.
+- Artist details request only the artist metadata. Play all starts the artist context; individual songs remain available through Search. Do not probe the removed top-tracks endpoint.
 - Optional email/product/popularity/follower fields may be absent. Handle them safely and honor `429 Retry-After`.
 
 Official references:
@@ -204,6 +205,8 @@ This is the supported way to carry Listen Later from the standalone app into Saf
 ## Local diagnostics
 
 `cp_diag_v2` is a bounded local audit log for intermittent wake/reconnect failures. Useful events include lifecycle/online state, refresh outcomes, redacted API status classes, SDK ready/not-ready/reconnect, route generations, command classes, richer suspension/latency buckets, standalone-versus-browser mode, and whether local playback made real position progress. Older `cp_diag_v1` entries are read for migration until diagnostics are cleared.
+
+Since v4.0.5, successful foreground account/state checks emit `session_refreshed`, with `playbackReadiness` set to `needs_gesture`, `unverified`, `ready`, or `no_device`. This event does not confirm audible playback; only SDK position progress does that. A listed device or remembered track alone cannot confirm a local route. Legacy `resume_ok` entries remain readable, but must not be interpreted as sound resuming. API errors include an allowlisted `request` category and classified failure reason, never an endpoint path, query, identifier, or response message. The analyzer distinguishes interrupted, recovered, exhausted, and unresolved transfer windows; a trailing incomplete attempt is not proof of a completed failure.
 
 Privacy requirements:
 

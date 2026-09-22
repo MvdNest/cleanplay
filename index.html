@@ -250,7 +250,7 @@
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.0.4 - text only - no album art, ever</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.0.5 - text only - no album art, ever</div></div>
           </div>
         </div>
       </section>
@@ -299,7 +299,7 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 <script id="cleanplay-spotify-sdk" data-cleanplay-sdk="true" src="https://sdk.scdn.co/spotify-player.js" defer></script>
 <script>
 'use strict';
-const APP_VERSION = '4.0.4';
+const APP_VERSION = '4.0.5';
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
 // user-read-private. CleanPlay requests that compatibility scope but never accesses,
@@ -863,27 +863,19 @@ async function loadPlaylistDetail(id){
 
 async function loadArtistDetail(id){
   const detail = state.detail;
-  // /artists/{id}/top-tracks is always 403 in dev mode → silent so we don't toast misleadingly.
-  const [artist, top] = await Promise.all([
-    api('/artists/'+id),
-    api('/artists/'+id+'/top-tracks?market=from_token', 'GET', null, {silent:true})
-  ]);
+  // Development Mode removed artist top tracks. Artist context playback is
+  // still available without requesting that restricted track listing.
+  const artist = await api('/artists/'+id);
   if(!detail || state.detail !== detail)return;
   if(!artist){document.getElementById('detail-list').innerHTML='<div class="empty">artist unavailable</div>';return;}
   state.detail.uri = artist.uri;
-  state.detail.tracks = top?.tracks || [];
+  state.detail.tracks = [];
   document.getElementById('detail-title').textContent = artist.name;
   const sub = (artist.genres||[]).slice(0,3).join(' · ') || 'Artist';
   const followers = artist.followers?.total ? ' · '+artist.followers.total.toLocaleString()+' followers' : '';
-  document.getElementById('detail-subtitle').textContent = sub + followers + (state.detail.tracks.length?' · top tracks':'');
+  document.getElementById('detail-subtitle').textContent = sub + followers;
   updateDetailSaveBtn();
-  if(!state.detail.tracks.length){
-    document.getElementById('detail-list').innerHTML = '<div class="empty"><div class="empty-art">·</div>top tracks restricted by Spotify for this app<br>use ▶ Play all to start the artist radio</div>';
-    return;
-  }
-  // Artists have no useful context_uri for offset-play — use plain URIs list
-  const html = state.detail.tracks.map((t,i)=>renderTrackItem(t, i, null)).join('');
-  document.getElementById('detail-list').innerHTML = html;
+  document.getElementById('detail-list').innerHTML = '<div class="empty"><div class="empty-art">·</div>use ▶ Play all to play this artist<br>individual songs are available in Search</div>';
 }
 
 let _likedUris = []; // populated by loadLibrary, consumed by shuffleLiked
@@ -2141,9 +2133,6 @@ function resumeSession(reason,options){
         const becameReady=await state.sdkReadyPromise;
         if(!becameReady&&isCurrentAttempt())state.sdkDeviceUnconfirmed=true;
       }
-      if(!state.webPlayer||state.needsSdkRecovery||state.sdkDeviceUnconfirmed){
-        noteDiagnostic('recovery','resume_degraded',{reason:reason,target:'here',outcome:'degraded'});
-      }
     }else if(state.webPlayer)disconnectWebPlayer();
     if(!isCurrentAttempt())return false;
     let deviceReady=await reconcileDevices(isCurrentAttempt);
@@ -2177,18 +2166,24 @@ function resumeSession(reason,options){
       setConnectionHealth('error','Spotify state unavailable','Your sign-in and selected target were kept. CleanPlay will retry.','Spotify playback state is temporarily unavailable.');
       return false;
     }
-    noteDiagnostic('lifecycle','resume_ok',{reason:reason,target:state.preferredTarget.kind,outcome:'ok'});
-    if(state.preferredTarget.kind==='here'&&(!state.webPlayer||state.needsSdkRecovery||state.sdkDeviceUnconfirmed))setConnectionHealth('recovering','Tap play','Your account is connected. A fresh tap will safely wake audio on this device.','Tap play to reconnect this device.');
-    else if(deviceReady||state.currentTrackUri)setConnectionHealth('online','Connected','Spotify account and playback state are current.');
-    else setConnectionHealth('online','Spotify connected','Start Spotify on a device, then choose it in CleanPlay.');
+    // Successful reads confirm the account/state refresh, not sound or a
+    // usable local route. Discovery rows and remembered metadata are advisory.
+    const local=state.preferredTarget.kind==='here';
+    const needsGesture=local&&(!state.webPlayer||!state.sdkReady||!state.sdkActivated||!state.cleanplayDeviceId||state.needsSdkRecovery||state.sdkDeviceUnconfirmed||state.needsPlaybackResume);
+    const playbackReadiness=local?(needsGesture?'needs_gesture':localRouteLeaseIsCurrent(state.sdkGeneration)?'ready':'unverified'):(deviceReady?'ready':'no_device');
+    noteDiagnostic('lifecycle','session_refreshed',{reason:reason,target:state.preferredTarget.kind,outcome:'ok',playbackReadiness:playbackReadiness});
+    if(needsGesture)setConnectionHealth('recovering','Tap play','Your account is connected. A fresh tap will safely wake audio on this device.','Tap play to reconnect this device.');
+    else if(playbackReadiness==='ready')setConnectionHealth('online','Player connected','Spotify account, playback state, and the selected playback route are available.');
+    else if(local)setConnectionHealth('online','Spotify connected','Account and playback state refreshed. Playback on this device has not yet been verified.');
+    else setConnectionHealth('online','Spotify connected','Choose a playback device when you are ready.');
     return true;
   })();
   let timeoutId=null;
   const timeout=new Promise(function(resolve){
     timeoutId=setTimeout(function(){
       if(state.resumeGeneration!==generation){resolve(false);return;}
-      state.resumeGeneration+=1;
       noteDiagnostic('lifecycle','resume_degraded',{reason:reason,target:state.preferredTarget.kind,outcome:'degraded'});
+      state.resumeGeneration+=1;
       setConnectionHealth('recovering','Reconnect ready','The previous recovery attempt timed out. Tap Retry to start a fresh one.','The connection check timed out. Tap Retry.');
       resolve(false);
     },15000);
@@ -3046,11 +3041,29 @@ const DIAGNOSTIC_SCHEMA_VERSION = 2;
 const DIAGNOSTIC_LIMIT = 800;
 const DIAGNOSTIC_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const DIAGNOSTIC_CATEGORIES = new Set(['auth','network','api','sdk','lifecycle','recovery','playback','other']);
-const DIAGNOSTIC_EVENTS = new Set(['refresh_start','refresh_ok','refresh_transient','refresh_invalid','oauth_state_mismatch','api_ok','api_error','offline','online','sdk_load','sdk_connect','sdk_ready','sdk_not_ready','sdk_auth_error','sdk_rebuild','sdk_invalidated','sdk_stalled','sdk_activation','sdk_transfer','sdk_resume','sdk_playback_error','hidden','visible','pageshow','resume_start','resume_ok','resume_degraded','device_reconcile','playback_end_observed','command_retry','command_ok','command_failed','other']);
-const DIAGNOSTIC_REASONS = new Set(['wake','gesture','auth','forbidden','rate_limit','not_ready','null_state','online','pageshow','visible','device_missing','token_expired','autoplay','position_stalled','eme','license','track_unavailable','network','unknown','manual','none']);
+const DIAGNOSTIC_EVENTS = new Set(['refresh_start','refresh_ok','refresh_transient','refresh_invalid','oauth_state_mismatch','api_ok','api_error','offline','online','sdk_load','sdk_connect','sdk_ready','sdk_not_ready','sdk_auth_error','sdk_rebuild','sdk_invalidated','sdk_stalled','sdk_activation','sdk_transfer','sdk_resume','sdk_playback_error','hidden','visible','pageshow','resume_start','resume_ok','session_refreshed','resume_degraded','device_reconcile','playback_end_observed','command_retry','command_ok','command_failed','other']);
+const DIAGNOSTIC_REASONS = new Set(['wake','gesture','auth','forbidden','rate_limit','not_ready','not_found','null_state','online','pageshow','visible','device_missing','token_expired','autoplay','position_stalled','eme','license','track_unavailable','network','unknown','manual','none']);
 const DIAGNOSTIC_TARGETS = new Set(['here','remote','none']);
 const DIAGNOSTIC_OUTCOMES = new Set(['ok','retry','failed','degraded','none']);
 const DIAGNOSTIC_COMMANDS = new Set(['transfer','play','pause','resume_last','play_track','play_artist','play_context','play_in_context','play_list','play_queue','queue_restore','queue','next','previous','seek','shuffle','repeat','volume','none','other']);
+const DIAGNOSTIC_REQUESTS = new Set(['player_state','devices','playback','queue','artist','album','playlist','library','search','profile','other','none']);
+const DIAGNOSTIC_PLAYBACK_READINESS = new Set(['needs_gesture','unverified','ready','no_device','unknown']);
+function diagnosticRequestCategory(path){
+  // Persist only a fixed category. Never log paths, query values, Spotify
+  // identifiers, or server-provided messages, even for an unknown endpoint.
+  const endpoint=String(path||'').split('?')[0];
+  if(endpoint==='/me/player')return 'player_state';
+  if(endpoint==='/me/player/devices')return 'devices';
+  if(endpoint==='/me/player/queue')return 'queue';
+  if(/^\/me\/player\/(play|pause|next|previous|seek|volume|shuffle|repeat)$/.test(endpoint))return 'playback';
+  if(/^\/artists\/[A-Za-z0-9]+(?:\/(albums|top-tracks))?$/.test(endpoint))return 'artist';
+  if(/^\/albums\/[A-Za-z0-9]+(?:\/tracks)?$/.test(endpoint))return 'album';
+  if(/^\/playlists\/[A-Za-z0-9]+(?:\/items)?$/.test(endpoint))return 'playlist';
+  if(/^\/me\/(tracks|albums|playlists|library(?:\/contains)?|player\/recently-played)$/.test(endpoint))return 'library';
+  if(endpoint==='/search')return 'search';
+  if(endpoint==='/me')return 'profile';
+  return 'other';
+}
 function makeDiagnosticSessionId(){
   try{const bytes=new Uint8Array(6);crypto.getRandomValues(bytes);return Array.from(bytes,function(value){return value.toString(16).padStart(2,'0');}).join('');}catch{return Math.random().toString(16).slice(2,14).padEnd(12,'0');}
 }
@@ -3097,6 +3110,8 @@ function sanitizeDiagnosticEntry(raw){
     target:diagnosticEnum(raw.target,DIAGNOSTIC_TARGETS,'none'),
     outcome:diagnosticEnum(raw.outcome,DIAGNOSTIC_OUTCOMES,'none'),
     command:diagnosticEnum(raw.command,DIAGNOSTIC_COMMANDS,'none'),
+    request:diagnosticEnum(raw.request,DIAGNOSTIC_REQUESTS,'none'),
+    playbackReadiness:diagnosticEnum(raw.playbackReadiness,DIAGNOSTIC_PLAYBACK_READINESS,'unknown'),
     sdkGeneration:diagnosticInteger(raw.sdkGeneration,999999),
     resumeGeneration:diagnosticInteger(raw.resumeGeneration,999999),
     routeEpoch:diagnosticInteger(raw.routeEpoch,999999),
@@ -3133,7 +3148,7 @@ function logDiagnostic(event,fields){
   const entry=sanitizeDiagnosticEntry({
     ts:Date.now(),session:DIAGNOSTIC_SESSION_ID,seq:++diagnosticSequence,
     category:safe.category,event:event,status:safe.status,attempt:safe.attempt,
-    reason:safe.reason,target:safe.target,outcome:safe.outcome,command:safe.command,
+    reason:safe.reason,target:safe.target,outcome:safe.outcome,command:safe.command,request:safe.request,playbackReadiness:safe.playbackReadiness,
     sdkGeneration:state.sdkGeneration,resumeGeneration:state.resumeGeneration,routeEpoch:state.sdkTransferEpoch,
     durationMs:safe.durationMs,audible:safe.audible,progress:safe.progress,surface:standalone?'standalone':'browser',
     online:navigator.onLine!==false,visibility:document.visibilityState
@@ -3146,7 +3161,7 @@ function logDiagnostic(event,fields){
 }
 function recordDiagnostic(category,event,detailObj){
   const safe=detailObj&&typeof detailObj==='object'?detailObj:{};
-  return logDiagnostic(event,{category:category,status:safe.status,attempt:safe.attempt,reason:safe.reason,target:safe.target,outcome:safe.outcome,command:safe.command,durationMs:safe.durationMs,audible:safe.audible,progress:safe.progress});
+  return logDiagnostic(event,{category:category,status:safe.status,attempt:safe.attempt,reason:safe.reason,target:safe.target,outcome:safe.outcome,command:safe.command,request:safe.request,playbackReadiness:safe.playbackReadiness,durationMs:safe.durationMs,audible:safe.audible,progress:safe.progress});
 }
 function diagnosticsExportText(){
   return JSON.stringify({version:DIAGNOSTIC_SCHEMA_VERSION,appVersion:APP_VERSION,exportedAt:new Date().toISOString(),retentionDays:7,events:readDiagnostics()},null,2);
@@ -3162,6 +3177,8 @@ function renderDiagnostics(){
     if(entry.status)parts.push('HTTP '+entry.status);
     if(entry.attempt)parts.push('attempt '+entry.attempt);
     if(entry.command!=='none')parts.push(entry.command);
+    if(entry.request!=='none')parts.push('request '+entry.request);
+    if(entry.playbackReadiness!=='unknown')parts.push('playback '+entry.playbackReadiness);
     if(entry.audible!=='unknown')parts.push('audible '+entry.audible);
     if(entry.progress!=='unknown')parts.push('progress '+entry.progress);
     if(entry.duration!=='none')parts.push('duration '+entry.duration);
@@ -3448,6 +3465,7 @@ function verifyIdentityFirst(guard){return verifyUser(guard);}
 async function api(path,method='GET',body=null,callerOpts){
   const options=callerOpts&&typeof callerOpts==='object'?callerOpts:{},silent=!!options.silent,failureSink=options.failureSink;
   const diagnosticCommand=String(options.diagnosticCommand||'none');
+  const diagnosticRequest=diagnosticRequestCategory(path);
   const fail=function(status,reason){
     if(failureSink&&typeof failureSink==='object'){
       failureSink.status=status;
@@ -3459,7 +3477,7 @@ async function api(path,method='GET',body=null,callerOpts){
     const tokenResult=state.lastTokenResult||{},transient=tokenResult.status==='transient';
     const tokenStatus=transient?(Number(tokenResult.httpStatus)||0):401;
     fail(tokenStatus,transient?'network':'auth');
-    if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:transient?'network':'api',status:tokenStatus,reason:transient?'network':'auth',command:diagnosticCommand,outcome:'degraded'});
+    if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:transient?'network':'api',status:tokenStatus,reason:transient?'network':'auth',command:diagnosticCommand,request:diagnosticRequest,outcome:'degraded'});
     return null;
   }
   const request={method:method,headers:{Authorization:'Bearer '+state.accessToken}};
@@ -3468,7 +3486,7 @@ async function api(path,method='GET',body=null,callerOpts){
     const response=await fetchWithTimeout('https://api.spotify.com/v1'+path,request,12000);
     if(response.status===401){
       fail(401,'auth');
-      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:401,reason:'auth',command:diagnosticCommand,attempt:options._retried?2:1,outcome:options._retried?'failed':'retry'});
+      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:401,reason:'auth',command:diagnosticCommand,request:diagnosticRequest,attempt:options._retried?2:1,outcome:options._retried?'failed':'retry'});
       if(options._retried){
         if(!silent)toast('Spotify rejected the refreshed session. Reconnect if this continues.','error');
         return null;
@@ -3480,14 +3498,14 @@ async function api(path,method='GET',body=null,callerOpts){
     }
     if(response.status===429){
       fail(429,'rate_limit');
-      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:429,reason:'manual',command:diagnosticCommand,outcome:'degraded'});
+      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:429,reason:'rate_limit',command:diagnosticCommand,request:diagnosticRequest,outcome:'degraded'});
       if(!silent)toast('Rate-limited - slow down','error');
       return null;
     }
     if(response.status===403){
       fail(403,'forbidden');
       let message='';try{const errorBody=await response.json();message=errorBody&&errorBody.error&&errorBody.error.message||'';}catch{}
-      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:403,reason:'manual',command:diagnosticCommand,outcome:'failed'});
+      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:403,reason:'forbidden',command:diagnosticCommand,request:diagnosticRequest,outcome:'failed'});
       if(!silent)toast(/premium/i.test(message)?'Premium required for this action':'Restricted by Spotify','error');
       return null;
     }
@@ -3505,7 +3523,7 @@ async function api(path,method='GET',body=null,callerOpts){
         }else failureReason='not_found';
       }
       fail(response.status,failureReason);
-      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:response.status,reason:'manual',command:diagnosticCommand,outcome:'failed'});
+      if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'api',status:response.status,reason:failureReason==='api'?'unknown':failureReason,command:diagnosticCommand,request:diagnosticRequest,outcome:'failed'});
       if(!silent)toast('Spotify request failed ('+response.status+')','error');
       return null;
     }
@@ -3514,7 +3532,7 @@ async function api(path,method='GET',body=null,callerOpts){
     try{return JSON.parse(text);}catch{return {};}
   }catch{
     fail(0,'network');
-    if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'network',reason:'manual',command:diagnosticCommand,outcome:'degraded'});
+    if(typeof logDiagnostic==='function')logDiagnostic('api_error',{category:'network',reason:'network',command:diagnosticCommand,request:diagnosticRequest,outcome:'degraded'});
     if(!silent)toast(navigator.onLine===false?'You are offline':'Network error - your sign-in is still saved','error');
     return null;
   }

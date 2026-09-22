@@ -110,6 +110,29 @@ test('opening a detail from detail preserves the original Back destination', asy
   assert.deepEqual(visits, ['detail', 'search']);
 });
 
+test('artist detail uses only supported metadata and Play all still starts the artist context', async () => {
+  const state = { detail: { type: 'artist', uri: 'spotify:artist:selected', tracks: [] } };
+  const requests = [], plays = [], elements = {};
+  const context = runtime(['loadArtistDetail', 'detailPlayAll', 'playArtist'], {
+    state,
+    api: async path => {
+      requests.push(path);
+      return { uri: 'spotify:artist:selected', name: 'Selected artist', genres: ['Genre'], followers: { total: 12 } };
+    },
+    document: { getElementById: id => elements[id] ||= {} }, updateDetailSaveBtn() {},
+    playBody: async (command, body) => { plays.push({ command, body: { ...body } }); return true; },
+    playUris() { throw new Error('artist detail has no top-track list'); }
+  });
+  await context.loadArtistDetail('selected');
+  assert.deepEqual(requests, ['/artists/selected']);
+  assert.equal(state.detail.uri, 'spotify:artist:selected');
+  assert.equal(state.detail.tracks.length, 0);
+  assert.equal(elements['detail-title'].textContent, 'Selected artist');
+  assert.match(elements['detail-list'].innerHTML, /Play all/);
+  assert.equal(await context.detailPlayAll(), true);
+  assert.deepEqual(plays, [{ command: 'play_artist', body: { context_uri: 'spotify:artist:selected' } }]);
+});
+
 function keyboardEvent(key, target, extra = {}) {
   return { key, target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra };
 }
