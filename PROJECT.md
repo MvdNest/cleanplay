@@ -2,7 +2,7 @@
 
 > Personal, text-only Spotify control. The app never renders album art or artist imagery.
 
-This document describes the v4.0 architecture and the constraints future changes must preserve.
+This document describes the v4.0.6 architecture and the constraints future changes must preserve.
 
 ## Deployment
 
@@ -122,7 +122,7 @@ v4.0 recovery follows these rules:
 6. Treat the current SDK generation's `ready` event as the source of its device ID. `/devices` is advisory and may lag or retain a retired iPhone registration; two misses are degraded, never synthetic success. After activation, keep playback commands pinned to that exact ID. An explicit Here action transfers with `PUT /me/player` and `play:false`; a Start Playback action probes the ready exact ID first and uses the same bounded transfer-registration window only after a device `404`.
 7. Maintain `cp_queue_ledger_v1`, an ordered local ledger of CleanPlay-queued URIs. Use one `/play` URI sequence to restore an explicitly resumed interrupted session or the current item and remaining sequence after an unavoidable replacement.
 8. A deliberate selection is a generation-scoped pending intent. The newest selection is the only intent allowed to issue `/play` and never inherits a stale recovery plan. It may retry that same targeted start once, and only after an authoritative device `404` followed by the bounded registration window.
-9. A local generation gets one bounded registration window per route epoch. Here and superseding Play clicks share that work, including an exhausted transfer `404` result. A ready, activated SDK generation may receive targeted Start Playback before transfer because Spotify does not guarantee Player API ordering and transfer registration can lag `ready`. If that exact-ID start returns `404`, run one bounded transfer window and retry the intended start exactly once. Transfer failure alone does not retire the player; if the final targeted Start Playback still returns `404`, preserve the intent and replace that generation on the next physical tap. Remote targets may retry once after device reconciliation.
+9. A local generation gets one bounded registration window per route epoch. Here and superseding Play clicks share that work, including an exhausted transfer `404` result. A ready, activated SDK generation may receive targeted Start Playback before transfer because Spotify does not guarantee Player API ordering and transfer registration can lag `ready`. If that exact-ID start returns `404`, run one bounded transfer window and retry the intended start exactly once. Transfer failure alone does not retire the player; if the final targeted Start Playback still returns `404`, preserve the intent and offer **Reload player** in the connection banner. A deliberate Play tap can still activate a same-page replacement. Remote targets may retry once after device reconciliation.
 10. Treat a Player API success and `paused:false` as accepted/loading, not audible. Retain the latest pending selection until two samples for the expected item show monotonically advancing SDK position; a position-zero or wrong-item SDK must never be labelled Connected.
 11. Classify SDK playback errors into redacted categories. Pause on the first error so a failed media load cannot silently burn through the remaining queue.
 12. Restart ordinary polling after recovery settles. Polling is read-only: a null/204 state, null `player_state_changed` payload, or paused-at-zero transition is never permission to synthesize `/next` or `/play`.
@@ -131,8 +131,11 @@ v4.0 recovery follows these rules:
 15. Existing-session controls (seek, next/previous, queue, volume, shuffle, repeat, pause) send only their exact targeted request. An expired route lease alone must not trigger a transfer with `play:false`: the September 8 live Edge test confirmed that doing so silently paused healthy audio when seeking after a background return. No current local ID means fail safely, never fall back to a remembered remote target. Only Start Playback or an explicit device transfer runs the registration/transfer handshake. Skip commands supersede older pending starts; stale generation responses cannot invalidate a newer player.
 16. A fresh page can receive still-playing metadata from its previous Spotify session before creating a local SDK player. Keep that metadata available, but main and mini controls must both show/dispatch Play, not a Pause against a missing device. Share the effective transport-state decision; retain Pause during healthy natural track transitions.
 17. A durable queue written before audible proof can still begin with the remembered current song after an autoplay failure/reload. Cold Resume without an in-memory recovery plan removes exactly one such matching leading entry before prepending the current song. Preserve later repeats, tail order, and authoritative in-memory plans; do not globally deduplicate the user's queue.
+18. Reload player is an explicit fallback after completed local Start Playback recovery still ends in `404`; missing discovery rows, transfer-only failure, ordinary control failure, and interrupted recovery do not trigger it. The action validates and saves the exact selected playback body, remaining queue, and position in a short-lived per-tab handoff before reloading. The fresh page requires a new Play tap and never starts this selection automatically. New selection, pause, skip, remote selection, and sign-out cancel the handoff. Never reload automatically or repeatedly replace a player without a user action.
 
 Keep recovery idempotent and visible in diagnostics. iOS still requires `player.activateElement()` during a real tap before in-browser audio starts; automated wake logic cannot manufacture that gesture.
+
+The diagnostic pattern behind v4.0.6 shows local playback succeeding on a fresh page after same-page device recovery returned repeated `404`s. A fresh page both refreshes authorization and recreates the SDK runtime, so the evidence does not distinguish a token issue from SDK runtime state or establish that reload always succeeds. Reload player exposes that observed recovery path without claiming a specific underlying cause or removing sign-in, Listen Later, or the saved playback selection.
 
 Routing invariants:
 
@@ -235,6 +238,8 @@ Privacy requirements:
 
 Treat OAuth values as sensitive. SDK device IDs must remain session-only. Signing out clears auth; clearing preferences or Listen Later should be a separate explicit action.
 
+`cp_reload_playback_v1` uses per-tab `sessionStorage`, not `localStorage`. It is a validated, one-shot playback handoff written only for the explicit Reload player action. Startup consumes the stored handoff and rejects it if it is more than 10 minutes old; an accepted selection then remains in memory for a deliberate Play tap. It carries the selected playback body and queue/position, never tokens, SDK device IDs, or artwork. Reading the handoff never starts playback; a newer selection, pause, skip, remote selection, or sign-out cancels it.
+
 ## Views and iPhone interaction
 
 The responsive UI uses bottom navigation on iPhone and a sidebar on wide screens:
@@ -257,7 +262,7 @@ The document root owns vertical page scrolling. Keep horizontal clipping and ove
 | Symptom | Meaning | Recovery |
 |---|---|---|
 | `401` after wake | Access token expired/revoked while suspended | Let recovery refresh; reauthorize only on `invalid_grant` |
-| `404`, `NO_ACTIVE_DEVICE`, or device not found | A fresh SDK ID is still propagating, or the old device vanished | CleanPlay retries the same local ID once; if it still fails, tap playback again to activate a replacement. For remote playback, choose a live device |
+| `404`, `NO_ACTIVE_DEVICE`, or device not found | A fresh SDK ID is still propagating, or the old device vanished | CleanPlay tries one bounded local registration window and one targeted start retry. If the final start still fails, choose Reload player, then tap Play on the fresh page; the selected playback and queue are kept. Play can also try a same-page replacement. For remote playback, choose a live device |
 | Sign-in required after about six months | Fixed refresh-token lifetime reached | Complete PKCE authorization again |
 | Play here is silent on iPhone | User gesture missing or SDK was genuinely retired | Tap a playback action once to activate the browser player |
 | `sdk_activation` with reason `autoplay` at a track boundary | The SDK reports browser autoplay blocking; this does not prove the player was replaced or the token expired | Tap Play; if repeated on desktop, inspect the site's media-autoplay permission. Do not silently change global browser permissions or promise this fixes iOS suspension |
@@ -308,3 +313,4 @@ A generic iOS wrapper around this web player has no demonstrated guarantee again
 15. **v3.8.1** - confines time-based player replacement to iOS, preserves desktop players after backgrounding, and shares exhausted registration results across Here/Retry/new-song clicks to prevent duplicate transfer loops. Retry can directly play the remembered selection after a transfer-only 404.
 16. **v3.8.2** - restores native wheel scrolling in Edge by removing the body scroll-chain trap. Keeps iPhone safe-area spacing, touch controls, bottom navigation, and all playback JavaScript unchanged.
 17. **v4.0** - separates and substantially revises the responsive UI, adds a cross-view mini-player and safe Listen Later file portability, defers optional Spotify-library requests, improves keyboard/modal/search behavior, documents the user-confirmed Safari shortcut direction, removes time-based/hidden-only SDK retirement, keeps pause free of activation/transfer, and discards stale recovery snapshots once real continued playback is confirmed. Physical iPhone background behavior remains a separate verification requirement.
+18. **v4.0.6** - offers an explicit Reload player fallback after completed local start recovery still returns `404`, preserves the exact playback selection and queue/position in a validated one-shot per-tab handoff, and requires a fresh Play tap after reload. No automatic reload or startup autoplay is introduced; the cause of the observed same-page recovery failure remains unproven.

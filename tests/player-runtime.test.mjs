@@ -44,7 +44,8 @@ function contextWith(values = {}) {
 
 function loadFunctions(context, names) {
   const dependencies = names.includes('togglePlay') ? ['localPlaybackNeedsStart', 'playbackControlIsPlaying'] : [];
-  if(names.includes('executePlayerCommand'))dependencies.push('isStartPlaybackCommand');
+  if(names.some(name => ['executePlayerCommand','preparePlaybackIntent','playerCommand','setPreferredTarget','clearAuthTokens','nextTrack','prevTrack'].includes(name)))dependencies.push('clearReloadPlayback');
+  if(names.includes('executePlayerCommand'))dependencies.push('isStartPlaybackCommand','cleanReloadPlaybackBody','offerPlayerReload');
   if(names.includes('api'))dependencies.push('diagnosticRequestCategory');
   if(names.includes('resumeSession'))dependencies.push('localRouteLeaseIsCurrent');
   new vm.Script([...new Set([...dependencies, ...names])].map(extractFunction).join('\n')).runInContext(context);
@@ -826,6 +827,7 @@ test('an existing-session local 404 fails once without replay, transfer, or remo
   assert.equal(await context.executePlayerCommand('seek', () => ({ path: context.withPlaybackTarget('/me/player/seek?position_ms=10000'), method: 'PUT' }), 1), false);
   assert.deepEqual(requests, ['/me/player/seek?position_ms=10000&device_id=stale-local']);
   assert.equal(invalidations, 1);
+  assert.equal(state.sdkReloadOffer, undefined, 'an ordinary control failure never offers reload');
 });
 
 test('a late local control response cannot act on a newer SDK generation', async () => {
@@ -839,6 +841,31 @@ test('a late local control response cannot act on a newer SDK generation', async
   });
   loadFunctions(context, ['executePlayerCommand', 'withPlaybackTarget']);
   assert.equal(await context.executePlayerCommand('volume', () => ({ path: context.withPlaybackTarget('/me/player/volume?volume_percent=45'), method: 'PUT' }), 1), false);
+});
+
+test('a newer selection awaiting activation supersedes an older start failure before entering the write queue', async () => {
+  const oldIntent = { id: 1 }, newIntent = { id: 2 };
+  const state = {
+    preferredTarget: { kind: 'here' }, cleanplayDeviceId: 'local', activeDeviceId: 'local',
+    sdkGeneration: 3, playerCommandSequence: 1, pendingPlaybackIntent: oldIntent,
+    sdkRouteFailure: { generation: 3, epoch: 2, status: 404 }, sdkTransferEpoch: 2
+  };
+  const context = contextWith({
+    state, ensureLocalPlaybackRoute: async () => true,
+    api: async (path, method, body, options) => {
+      state.pendingPlaybackIntent = newIntent;
+      Object.assign(options.failureSink, { status: 404, reason: 'device_missing' });
+      return null;
+    },
+    invalidateSdkDevice() { throw new Error('older selection retired the new selection player'); },
+    stageQueueRecoveryIfActive() { throw new Error('older selection changed the new recovery plan'); }
+  });
+  loadFunctions(context, ['executePlayerCommand', 'withPlaybackTarget']);
+  assert.equal(await context.executePlayerCommand('play_track', () => ({
+    path: context.withPlaybackTarget('/me/player/play'), body: { uris: ['spotify:track:OLD'] }
+  }), 1), false);
+  assert.equal(state.pendingPlaybackIntent, newIntent);
+  assert.equal(state.sdkReloadOffer, undefined);
 });
 
 test('next and previous cancel older pending starts without preparing a new playback intent', async () => {
@@ -1347,6 +1374,7 @@ test('a local play 404 gets one registration window and one final targeted retry
   assert.equal(requests.filter(request => request.path === '/me/player').length, 5);
   assert.equal(requests.filter(request => request.path.includes('/me/player/play')).length, 2);
   assert.equal(invalidations, 1);
+  assert.deepEqual(Array.from(state.sdkReloadOffer.uris), ['spotify:track:A'], 'completed local failure offers reload with the failed selection');
 });
 
 test('hiding after four transfer 404s cancels the final retry without replacing the SDK player', async () => {
@@ -1395,6 +1423,7 @@ test('hiding after four transfer 404s cancels the final retry without replacing 
   assert.equal(state.sdkGeneration, 2);
   assert.equal(state.cleanplayDeviceId, 'local-id');
   assert.equal(state.sdkTransferPromise, null);
+  assert.equal(state.sdkReloadOffer, undefined, 'hiding during registration is not a completed failure');
 });
 
 test('a direct play 404 can recover after Spotify registers the SDK during transfer', async () => {

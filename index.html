@@ -80,7 +80,7 @@
   </header>
   <div class="connection-banner" id="connection-banner" role="status" aria-live="polite">
     <span id="connection-banner-text">Restoring your session...</span>
-    <button type="button" onclick="retryConnectionFromGesture()">Retry</button>
+    <button id="connection-retry" type="button" onclick="retryConnectionFromGesture()">Retry</button>
   </div>
   <div class="main">
     <nav class="tabs" aria-label="Primary navigation">
@@ -250,7 +250,7 @@
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.0.5 - text only - no album art, ever</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.0.6 - text only - no album art, ever</div></div>
           </div>
         </div>
       </section>
@@ -299,7 +299,7 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 <script id="cleanplay-spotify-sdk" data-cleanplay-sdk="true" src="https://sdk.scdn.co/spotify-player.js" defer></script>
 <script>
 'use strict';
-const APP_VERSION = '4.0.5';
+const APP_VERSION = '4.0.6';
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
 // user-read-private. CleanPlay requests that compatibility scope but never accesses,
@@ -588,7 +588,7 @@ function showIdle(){
 
 function localPlaybackNeedsStart(){
   return !!(state.preferredTarget&&state.preferredTarget.kind==='here'&&(
-    !state.webPlayer||!state.cleanplayDeviceId||state.needsSdkRecovery||state.sdkDeviceUnconfirmed||state.needsPlaybackResume
+    state.reloadPlayback||!state.webPlayer||!state.cleanplayDeviceId||state.needsSdkRecovery||state.sdkDeviceUnconfirmed||state.needsPlaybackResume
   ));
 }
 function playbackControlIsPlaying(){
@@ -1278,6 +1278,8 @@ Object.assign(state,{
   foregroundResumeTimer:null,
   foregroundResumeReason:null,
   needsSdkRecovery:false,
+  sdkReloadOffer:null,
+  reloadPlayback:null,
   sdkDeviceUnconfirmed:false,
   sdkPlaybackActive:false,
   sdkGeneration:0,
@@ -1328,13 +1330,106 @@ function preferredTargetFromStorage(){
   return {kind:'remote',deviceId:null};
 }
 function setPreferredTarget(kind,deviceId){
+  if(kind!=='here')clearReloadPlayback();
   state.preferredTarget={kind:kind==='here'?'here':'remote',deviceId:kind==='remote'&&deviceId?String(deviceId).slice(0,180):null};
   try{localStorage.setItem(KEYS.preferredTarget,JSON.stringify({version:1,kind:state.preferredTarget.kind}));}catch{}
 }
 state.preferredTarget=preferredTargetFromStorage();
 try{localStorage.setItem(KEYS.preferredTarget,JSON.stringify({version:1,kind:state.preferredTarget.kind}));}catch{}
+state.reloadPlayback=readReloadPlayback();
+if(state.preferredTarget.kind!=='here')clearReloadPlayback();
+
+function cleanReloadPlaybackBody(value){
+  if(!value||typeof value!=='object'||Array.isArray(value))return null;
+  const playable=function(uri){return typeof uri==='string'&&uri.length<=220&&uri===uri.trim()&&/^spotify:(track|episode):[A-Za-z0-9]+$/.test(uri);};
+  const body={};
+  if(Array.isArray(value.uris)){
+    if(value.context_uri||!value.uris.length||value.uris.length>100||!value.uris.every(playable))return null;
+    body.uris=value.uris.slice();
+  }else if(typeof value.context_uri==='string'&&value.context_uri.length<=220&&value.context_uri===value.context_uri.trim()&&/^spotify:(album|playlist|artist):[A-Za-z0-9]+$/.test(value.context_uri)){
+    body.context_uri=value.context_uri;
+  }else return null;
+  if(value.offset!==undefined){
+    if(!value.offset||typeof value.offset!=='object')return null;
+    if(playable(value.offset.uri))body.offset={uri:value.offset.uri};
+    else if(Number.isInteger(value.offset.position)&&value.offset.position>=0&&value.offset.position<=100000)body.offset={position:value.offset.position};
+    else return null;
+  }
+  if(value.position_ms!==undefined){
+    if(!Number.isInteger(value.position_ms)||value.position_ms<0||value.position_ms>86400000)return null;
+    body.position_ms=value.position_ms;
+  }
+  return body;
+}
+function readReloadPlayback(){
+  try{
+    const raw=sessionStorage.getItem('cp_reload_playback_v1');
+    sessionStorage.removeItem('cp_reload_playback_v1');
+    if(!raw||raw.length>30000)return null;
+    const saved=JSON.parse(raw),age=Date.now()-saved.createdAt;
+    if(saved.version!==1||!Number.isFinite(saved.createdAt)||age<0||age>10*60*1000)return null;
+    return cleanReloadPlaybackBody(saved.body);
+  }catch{return null;}
+}
+function clearReloadPlayback(){
+  const hadSelection=!!(state.sdkReloadOffer||state.reloadPlayback);
+  state.sdkReloadOffer=null;
+  state.reloadPlayback=null;
+  try{sessionStorage.removeItem('cp_reload_playback_v1');}catch{}
+  if(hadSelection)setConnectionHealth('recovering','Choose playback','Choose a song or tap Play to start on this device.');
+}
+function offerPlayerReload(requestBody){
+  let body=cleanReloadPlaybackBody(requestBody);
+  // A bodyless Resume needs an explicit snapshot: the next page's Spotify
+  // metadata may still describe another device or the previous selection.
+  if(!requestBody){
+    const plan=activeQueueRecoveryPlan();
+    const current=plan&&plan.currentUri||state.currentTrackUri;
+    if(current){
+      let remaining=plan?plan.uris:knownRemainingQueue();
+      if(!plan&&remaining[0]===current)remaining=remaining.slice(1);
+      body=cleanReloadPlaybackBody({uris:[current].concat(remaining),position_ms:Math.max(0,Math.floor(Number(plan?plan.positionMs:state.localProgress)||0))});
+    }
+  }
+  if(!body)return false;
+  state.sdkReloadOffer=body;
+  noteDiagnostic('recovery','player_reload_offered',{reason:'device_missing',target:'here',outcome:'degraded'});
+  return true;
+}
+function reloadPlayerFromGesture(){
+  if(!state.sdkReloadOffer||!state.preferredTarget||state.preferredTarget.kind!=='here'||!isAppVisible()||navigator.onLine===false)return false;
+  const body=cleanReloadPlaybackBody(state.sdkReloadOffer);
+  if(!body)return false;
+  try{
+    const saved=JSON.stringify({version:1,createdAt:Date.now(),body:body});
+    sessionStorage.setItem('cp_reload_playback_v1',saved);
+    if(sessionStorage.getItem('cp_reload_playback_v1')!==saved)throw new Error('storage_unavailable');
+  }catch{
+    toast('Could not save your selection for reload. Tap Play to retry here.','error');
+    return false;
+  }
+  cancelForegroundResumeForGesture();
+  state.playerCommandSequence=(state.playerCommandSequence||0)+1;
+  state.playbackCommandEpoch=(state.playbackCommandEpoch||0)+1;
+  state.pendingPlaybackIntent=null;
+  noteDiagnostic('recovery','player_reload',{reason:'gesture',target:'here',outcome:'retry'});
+  window.location.reload();
+  return true;
+}
 
 function setConnectionHealth(mode,summary,detail,banner){
+  const reload=!!(state.sdkReloadOffer&&state.preferredTarget&&state.preferredTarget.kind==='here');
+  if(reload&&mode!=='offline'){
+    mode='recovering';summary='Reload player';
+    detail='Spotify still cannot reach this player. Reload CleanPlay, then tap Play to retry your selection.';
+    banner='This player is still unavailable. Reload, then tap Play to retry your selection.';
+  }else if(state.reloadPlayback&&mode!=='offline'){
+    mode='recovering';summary='Selection saved';
+    detail='Your selection and queue were kept. Tap Play to start them on this device.';
+    banner='Your selection is ready. Tap Play to resume.';
+  }
+  const retryButton=document.getElementById('connection-retry');
+  if(retryButton)retryButton.textContent=reload?'Reload player':state.reloadPlayback?'Play':'Retry';
   const status=document.getElementById('connection-status');
   const statusDot=document.getElementById('status-dot');
   const healthDot=document.getElementById('health-dot');
@@ -1548,6 +1643,9 @@ function disconnectWebPlayer(){
   if(player){try{player.disconnect();}catch{}}
 }
 function queueAwarePlaybackBody(body,label){
+  // Reload/retry already owns a validated, complete sequence. Running it
+  // through the ordinary 50-item ledger normalization would drop its tail.
+  if(label==='play_reload')return cleanReloadPlaybackBody(body);
   const source=body&&typeof body==='object'?body:null;
   if(!source)return source;
   const copy={...source};
@@ -2214,6 +2312,7 @@ function showApp(){
   resumeSession('manual');
 }
 async function playHere(){
+  state.sdkReloadOffer=null;
   setPreferredTarget('here');
   cancelForegroundResumeForGesture();
   state.lifecycleReason='gesture';
@@ -2262,6 +2361,8 @@ async function playHere(){
 }
 function retryConnectionFromGesture(){
   if(!state.preferredTarget||state.preferredTarget.kind!=='here')return resumeSession('banner',{force:true});
+  if(state.sdkReloadOffer)return reloadPlayerFromGesture();
+  if(state.reloadPlayback)return togglePlay(true);
   cancelForegroundResumeForGesture();
   state.lifecycleReason='gesture';
   const failedTransfer=state.sdkRouteFailure&&state.sdkRouteFailure.status===404&&
@@ -2388,6 +2489,7 @@ async function ensureSdkPlaybackAudible(generation,guard,expectedUri,expectedCon
 
 function playerCommand(command,requestFactory){
   if(command==='pause'||command==='sleep_pause'||command==='next'||command==='previous'){
+    clearReloadPlayback();
     // Explicit transport controls supersede starts still waiting for SDK
     // readiness. Late callbacks must not restart an older selection afterward.
     state.pendingPlaybackIntent=null;
@@ -2409,7 +2511,11 @@ function playerCommand(command,requestFactory){
   return work;
 }
 async function executePlayerCommand(command,requestFactory,commandId){
-  const isCurrentCommand=function(){return commandId===state.playerCommandSequence;};
+  const commandIntent=state.pendingPlaybackIntent;
+  // A newer selection may still be waiting for audio activation and not yet
+  // have entered the write queue. Its predecessor must not offer a reload of
+  // the old song or invalidate the player while that new intent is preparing.
+  const isCurrentCommand=function(){return commandId===state.playerCommandSequence&&(!isStartPlaybackCommand(command)||state.pendingPlaybackIntent===commandIntent);};
   const commandStartedAt=Date.now();
   const isPauseCommand=command==='pause'||command==='sleep_pause';
   const isStartCommand=isStartPlaybackCommand(command);
@@ -2480,6 +2586,7 @@ async function executePlayerCommand(command,requestFactory,commandId){
           noteDiagnostic('playback','command_failed',{command:command,attempt:attempt,reason:'position_stalled',target:'here',outcome:'degraded',audible:false,durationMs:Date.now()-commandStartedAt});
           return false;
         }
+        clearReloadPlayback();
       }
       noteDiagnostic('playback','command_ok',{command:command,attempt:attempt,target:playbackTargetKind(),outcome:'ok',audible:localCommand&&isStartPlaybackCommand(command)?true:null,durationMs:Date.now()-commandStartedAt});
       if(attempt)setConnectionHealth('online','Connected','Playback recovered on the selected device.');
@@ -2504,8 +2611,9 @@ async function executePlayerCommand(command,requestFactory,commandId){
       // control into transfer/start retries that could restart or skip audio.
       // Preserve the queue and let the next Play tap activate a fresh player.
       stageQueueRecoveryIfActive();
+      if(isStartCommand&&(attempt===1||routeAlreadyExhausted))offerPlayerReload(request.body);
       invalidateSdkDevice('device_missing',commandDeviceId);
-      noteDiagnostic('playback','command_failed',{command:command,status:404,attempt:attempt,target:'here',outcome:'failed',durationMs:Date.now()-commandStartedAt});
+      noteDiagnostic('playback','command_failed',{command:command,status:404,attempt:attempt,reason:'device_missing',target:'here',outcome:'failed',durationMs:Date.now()-commandStartedAt});
       setConnectionHealth('recovering','Tap play again','Spotify could not reach the selected browser player. Your remaining queue was kept.','Tap play again to register a fresh player.');
       return false;
     }
@@ -2522,6 +2630,7 @@ async function executePlayerCommand(command,requestFactory,commandId){
   return false;
 }
 function preparePlaybackIntent(label,run){
+  clearReloadPlayback();
   const canStartPlayback=label==='play'||label==='resume_last'||label.indexOf('play_')===0;
   let wantsHere=state.preferredTarget.kind==='here'||state.activeDeviceId&&state.activeDeviceId===state.cleanplayDeviceId;
   if(!wantsHere&&!state.activeDeviceId&&canStartPlayback){
@@ -2607,6 +2716,12 @@ async function togglePlay(forcePlaying){
   const recovery=activeQueueRecoveryPlan();
   const localNeedsAudiblePlayback=localPlaybackNeedsStart();
   const nextPlaying=typeof forcePlaying==='boolean'?forcePlaying:!playbackControlIsPlaying();
+  const reloadBody=state.reloadPlayback||state.sdkReloadOffer;
+  if(nextPlaying&&state.preferredTarget.kind==='here'&&reloadBody){
+    // This is a fresh physical Play action, never a startup/ready callback.
+    // Use the exact body once; resume_last would append the durable queue again.
+    return playBody('play_reload',reloadBody);
+  }
   if(nextPlaying&&(recovery&&localNeedsAudiblePlayback||state.preferredTarget.kind==='here'&&(!state.webPlayer||!state.cleanplayDeviceId||state.needsSdkRecovery))){
     const recoveryBody=recovery&&recovery.currentUri?{uris:[recovery.currentUri]}:lastPlayedBody();
     if(recoveryBody)return playBody('resume_last',recoveryBody);
@@ -2640,6 +2755,7 @@ function localRecoveryControlPlan(){
   return activeQueueRecoveryPlan();
 }
 async function nextTrack(){
+  clearReloadPlayback();
   const recovery=localRecoveryControlPlan();
   if(recovery&&recovery.uris.length)return playBody('play_queue',{uris:recovery.uris});
   if(state.preferredTarget.kind==='here'&&(state.needsSdkRecovery||state.sdkDeviceUnconfirmed||state.needsPlaybackResume)){
@@ -2664,6 +2780,7 @@ async function seekTo(positionMs){
   updateProgress();return ok;
 }
 async function prevTrack(){
+  clearReloadPlayback();
   const recovery=localRecoveryControlPlan();
   if(recovery&&recovery.currentUri)return playBody('play_track',{uris:[recovery.currentUri],position_ms:0});
   if(state.preferredTarget.kind==='here'&&(state.needsSdkRecovery||state.sdkDeviceUnconfirmed||state.needsPlaybackResume)){
@@ -3041,11 +3158,11 @@ const DIAGNOSTIC_SCHEMA_VERSION = 2;
 const DIAGNOSTIC_LIMIT = 800;
 const DIAGNOSTIC_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const DIAGNOSTIC_CATEGORIES = new Set(['auth','network','api','sdk','lifecycle','recovery','playback','other']);
-const DIAGNOSTIC_EVENTS = new Set(['refresh_start','refresh_ok','refresh_transient','refresh_invalid','oauth_state_mismatch','api_ok','api_error','offline','online','sdk_load','sdk_connect','sdk_ready','sdk_not_ready','sdk_auth_error','sdk_rebuild','sdk_invalidated','sdk_stalled','sdk_activation','sdk_transfer','sdk_resume','sdk_playback_error','hidden','visible','pageshow','resume_start','resume_ok','session_refreshed','resume_degraded','device_reconcile','playback_end_observed','command_retry','command_ok','command_failed','other']);
+const DIAGNOSTIC_EVENTS = new Set(['refresh_start','refresh_ok','refresh_transient','refresh_invalid','oauth_state_mismatch','api_ok','api_error','offline','online','sdk_load','sdk_connect','sdk_ready','sdk_not_ready','sdk_auth_error','sdk_rebuild','sdk_invalidated','sdk_stalled','sdk_activation','sdk_transfer','sdk_resume','sdk_playback_error','hidden','visible','pageshow','resume_start','resume_ok','session_refreshed','resume_degraded','device_reconcile','playback_end_observed','player_reload_offered','player_reload','command_retry','command_ok','command_failed','other']);
 const DIAGNOSTIC_REASONS = new Set(['wake','gesture','auth','forbidden','rate_limit','not_ready','not_found','null_state','online','pageshow','visible','device_missing','token_expired','autoplay','position_stalled','eme','license','track_unavailable','network','unknown','manual','none']);
 const DIAGNOSTIC_TARGETS = new Set(['here','remote','none']);
 const DIAGNOSTIC_OUTCOMES = new Set(['ok','retry','failed','degraded','none']);
-const DIAGNOSTIC_COMMANDS = new Set(['transfer','play','pause','resume_last','play_track','play_artist','play_context','play_in_context','play_list','play_queue','queue_restore','queue','next','previous','seek','shuffle','repeat','volume','none','other']);
+const DIAGNOSTIC_COMMANDS = new Set(['transfer','play','pause','resume_last','play_track','play_artist','play_context','play_in_context','play_list','play_queue','play_reload','queue_restore','queue','next','previous','seek','shuffle','repeat','volume','none','other']);
 const DIAGNOSTIC_REQUESTS = new Set(['player_state','devices','playback','queue','artist','album','playlist','library','search','profile','other','none']);
 const DIAGNOSTIC_PLAYBACK_READINESS = new Set(['needs_gesture','unverified','ready','no_device','unknown']);
 function diagnosticRequestCategory(path){
@@ -3268,6 +3385,7 @@ function clearOAuthAttempt(){
   localStorage.removeItem(KEYS.oauthState);
 }
 function clearAuthTokens(){
+  clearReloadPlayback();
   state.accessToken=null;state.refreshToken=null;state.tokenExpires=0;state.authIssuedAt=0;state.authScopes='';state.lastTokenResult=null;
   localStorage.removeItem(KEYS.accessToken);
   localStorage.removeItem(KEYS.refreshToken);
