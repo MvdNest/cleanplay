@@ -46,7 +46,7 @@ function loadFunctions(context, names) {
   const dependencies = names.includes('togglePlay') ? ['localPlaybackNeedsStart', 'playbackControlIsPlaying'] : [];
   if(names.some(name => ['executePlayerCommand','preparePlaybackIntent','playerCommand','setPreferredTarget','clearAuthTokens','nextTrack','prevTrack'].includes(name)))dependencies.push('clearReloadPlayback');
   if(names.includes('executePlayerCommand'))dependencies.push('isStartPlaybackCommand','cleanReloadPlaybackBody','offerPlayerReload');
-  if(names.includes('createWebPlayer'))dependencies.push('spotifyLockScreenEnabled','publishSdkMetadata','updateMediaSession');
+  if(names.includes('createWebPlayer'))dependencies.push('publishSdkMetadata','updateMediaSession');
   if(names.includes('api'))dependencies.push('diagnosticRequestCategory');
   if(names.includes('resumeSession'))dependencies.push('localRouteLeaseIsCurrent');
   new vm.Script([...new Set([...dependencies, ...names])].map(extractFunction).join('\n')).runInContext(context);
@@ -2021,10 +2021,10 @@ function mediaPlayerFixture(pref=null){
   return {context,change,options,session,state,events};
 }
 
-test('only an explicit local opt-in enables the Spotify frame media session',()=>{
+test('the Spotify frame media session stays disabled even with a previous opt-in',()=>{
   for(const value of [null,'','0','true','blocked','1']){
     const {options}=mediaPlayerFixture(value);
-    assert.equal(options.enableMediaSession,value==='1');
+    assert.equal(options.enableMediaSession,false);
   }
 });
 

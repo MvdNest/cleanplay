@@ -59,7 +59,7 @@ CleanPlay does not download music and cannot play while offline. The service wor
 
 CleanPlay sends the song title, artist and album as text through the browser’s Media Session. On some phones, iOS picks the embedded audio player instead and displays “Spotify Embedded Player”.
 
-**Settings → Lock screen → Use Spotify for song titles** lets the embedded player send its own track information and handle media buttons. **Spotify may include album covers.** Leave this setting off for CleanPlay’s text-only mode. If a player is already connected, close and reopen CleanPlay after changing the setting, then select **This device** and play a song. Check the lock screen again after a track change. The choice is stored in this browser. The phone controls what ultimately appears.
+CleanPlay keeps Spotify’s own Media Session option disabled. Version 4.8.1 removes the switch and clears its old preference on startup. Close and reopen any older CleanPlay tab to load the update.
 
 ## Playback on iPhone
 

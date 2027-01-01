@@ -2,7 +2,7 @@
 
 > Personal Spotify control with optional light animations. The app never renders album art or artist imagery.
 
-This document describes the v4.8.0 architecture and the constraints future changes must preserve.
+This document describes the v4.8.1 architecture and the constraints future changes must preserve.
 
 ## Deployment
 
@@ -49,9 +49,9 @@ When Spotify's native app or embedded SDK owns audio, iOS controls the lock-scre
 
 ### Lock screen
 
-The default is text-only. Publish song information on current local SDK events even while hidden. Prefer the local SDK sample when polling and reject older or signed-out responses. Keep the title, artist and album text in the parent Media Session. Restore the original document title on idle and sign-out. Metadata is independent of audible playback confirmation and queue state.
+CleanPlay publishes text only. Publish song information on current local SDK events even while hidden. Prefer the local SDK sample when polling and reject older or signed-out responses. Keep the title, artist and album text in the parent Media Session. Restore the original document title on idle and sign-out. Metadata is independent of audible playback confirmation and queue state.
 
-The [SDK option enableMediaSession](https://developer.spotify.com/personal/documentation/web-playback-sdk/reference) is opt-in through the browser-local key cp_spotify_lock_screen_v1. Only the exact value 1 enables it at construction. An existing player keeps its option until recreated. Changing the checkbox must never cause a transfer, reload or audio command. Spotify can publish artwork from its own frame, so disclose the risk before opting in. The [browser chooses the active session](https://www.w3.org/TR/mediasession/#routing). Browser tests cannot establish which title or art iOS will show on hardware.
+Always set the [SDK option enableMediaSession](https://developer.spotify.com/personal/documentation/web-playback-sdk/reference) to false. Version 4.8.1 removes the former switch and discards its stored value on startup. The [browser chooses the active session](https://www.w3.org/TR/mediasession/#routing). iOS may still show “Spotify Embedded Player” when it selects the audio frame. Browser tests cannot establish which title or art iOS will show on hardware.
 
 ## Visuals
 

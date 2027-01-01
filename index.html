@@ -16,7 +16,7 @@
 <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 <link rel="preload" href="./fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./app.css?v=4.8.0">
+<link rel="stylesheet" href="./app.css?v=4.8.1">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" width="0" height="0">
@@ -324,15 +324,6 @@
             </div>
             <button class="btn-ghost" type="button" onclick="showAutoplayHelp()">Autoplay help</button>
           </div>
-          <section class="settings-row" aria-labelledby="lock-screen-title">
-            <div class="settings-info">
-              <h2 class="settings-label" id="lock-screen-title">Lock screen</h2>
-              <p class="settings-detail" id="lock-screen-help">If you see “Spotify Embedded Player”, Spotify can send the song title and artist instead.</p>
-              <label class="lock-option"><input type="checkbox" id="spotify-lock-screen" aria-describedby="lock-screen-help lock-screen-warning" onchange="changeLockScreen(this)">Use Spotify for song titles</label>
-              <p class="settings-detail" id="lock-screen-warning">Spotify may include album covers. Keep this off for CleanPlay’s text-only mode.</p>
-              <p class="settings-detail" id="lock-screen-status" role="status"></p>
-            </div>
-          </section>
           <div class="settings-row">
             <div class="settings-info"><div class="settings-label">Sleep Timer</div><div class="settings-detail" id="sleep-status">Off</div></div>
             <button class="btn-ghost" onclick="openModal('sleep-timer')">Configure</button>
@@ -367,7 +358,7 @@
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.8.0 - no album art</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.8.1 - no album art</div></div>
           </div>
         </div>
       </section>
@@ -448,11 +439,11 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 };
 </script>
 <script src="./library-backup.js"></script>
-<script defer src="./likes.js?v=4.8.0"></script>
-<script defer src="./visuals.js?v=4.8.0"></script>
+<script defer src="./likes.js?v=4.8.1"></script>
+<script defer src="./visuals.js?v=4.8.1"></script>
 <script>
 'use strict';
-const APP_VERSION = '4.8.0';
+const APP_VERSION = '4.8.1';
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
 // user-read-private. CleanPlay requests that compatibility scope but never accesses,
@@ -1281,7 +1272,7 @@ function switchView(name){
   if(name==='spotify')loadSpotifyLibrary(true);
   if(name==='queue')loadQueue();
   if(name==='now-playing')refreshUpNext();
-  if(name==='settings'){renderDiagnostics();renderLockScreen();}
+  if(name==='settings')renderDiagnostics();
   state.likes?.schedule();
 }
 
@@ -1532,25 +1523,6 @@ function updateLyricsHighlight(){
     }
   }
   lyricsActiveLineIdx = idx;
-}
-
-// The audio frame can own Now Playing on iOS. Its title option may also
-// publish covers, so only turn it on after an explicit choice in Settings.
-function spotifyLockScreenEnabled(){
-  try{return localStorage.getItem('cp_spotify_lock_screen_v1')==='1';}catch{return false;}
-}
-function renderLockScreen(){
-  const enabled=spotifyLockScreenEnabled();
-  document.getElementById('spotify-lock-screen').checked=enabled;
-  const pending=state.webPlayer&&state.sdkLockScreenEnabled!==enabled;
-  document.getElementById('lock-screen-status').textContent=pending
-    ?'Close and reopen CleanPlay to apply. The current player still uses the previous setting.'
-    :enabled?'Spotify titles enabled for playback on this device.':'';
-}
-function changeLockScreen(input){
-  try{localStorage.setItem('cp_spotify_lock_screen_v1',input.checked?'1':'0');}
-  catch{toast('This browser could not save the lock screen setting.','error');}
-  renderLockScreen();
 }
 
 // This is presentation only. No playback, queue, routing or sound-confirmation
@@ -2082,9 +2054,8 @@ function createWebPlayer(){
   const generation=(state.sdkGeneration||0)+1;
   state.sdkGeneration=generation;
   makeSdkReadyPromise(generation);
-  state.sdkLockScreenEnabled=spotifyLockScreenEnabled();
   const player=new Spotify.Player({
-    enableMediaSession:state.sdkLockScreenEnabled,
+    enableMediaSession:false, // Keep CleanPlay responsible for text-only metadata.
     name:'CleanPlay - this device',
     getOAuthToken:function(callback){
       Promise.resolve(ensureToken()).then(function(ok){
@@ -2096,7 +2067,6 @@ function createWebPlayer(){
     volume:0.8
   });
   state.webPlayer=player;
-  if(state.activeView==='settings')renderLockScreen();
   // This generation is the replacement. Mark it healthy-but-connecting now so
   // an impatient second tap reuses it instead of churning another ephemeral
   // Spotify device ID before `ready`. The ready timeout marks it stale again.
@@ -4298,7 +4268,6 @@ window.addEventListener('storage',function(event){
     setAuthStatus('Signed out in another tab.');
     return;
   }
-  if(event.key==='cp_spotify_lock_screen_v1')renderLockScreen();
   if(event.key!==KEYS.saved)return;
   renderSavedLibrary();
 });
@@ -4345,6 +4314,8 @@ function registerServiceWorker(){
 
 window.addEventListener('DOMContentLoaded',async()=>{
   registerServiceWorker();
+  // Retire the former Spotify title switch without touching the sign-in or library.
+  try{localStorage.removeItem('cp_spotify_lock_screen_v1');}catch{}
   try{
     if(typeof initSpotifyLikes==='function')state.likes=initSpotifyLikes();
     initSeekDrag();renderSearchHistory();renderSongMode();

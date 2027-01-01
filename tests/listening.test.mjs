@@ -70,6 +70,17 @@ test('old launch bookmarks and preferences still run player startup and keep sav
   }
 });
 
+test('startup retires the lock screen switch without changing sign-in, music or playback',async()=>{
+  const retained={cp_refresh_token:'fixture',cp_auth_scopes:'user-library-read user-library-modify',
+    cp_saved_v1:'[]',cp_after_song_v1:'mix',cp_preferred_target_v1:'{"version":1,"kind":"here"}'};
+  const user=listener({storage:{...retained,cp_spotify_lock_screen_v1:'1'}});
+  Object.assign(user.context,{initSeekDrag(){},renderSearchHistory(){},renderSongMode(){},decideNextScreen(){}});
+  await user.events.get('DOMContentLoaded')();
+  assert.deepEqual(Object.fromEntries(user.data),retained);
+  assert.deepEqual(user.calls,[]);
+  assert.ok(!/spotify-lock-screen|Use Spotify for song titles|changeLockScreen|renderLockScreen/.test(html));
+});
+
 test('a shared track appears inside CleanPlay and plays only on an explicit tap',async()=>{
   const user=listener({respond:path=>path==='/tracks/Two'?track('Two'):null});
   user.element('search-input').value='https://open.spotify.com/intl-en/track/Two?si=private#fragment';
