@@ -24,6 +24,12 @@ api=async(path,method,body)=>{
   }
   demoPaint();return {};
  }
+ if(path.startsWith('/tracks/'))return sampleTracks.find(t=>t.id===path.slice(8))||null;
+ if(path.includes('/recently-played'))return {items:[{track:sampleTracks[0]}]};
+ if(path.startsWith('/me/tracks?'))return {items:sampleTracks.slice(1).map(track=>({track}))};
+ if(path.startsWith('/me/playlists?'))return {items:[{id:'List1',uri:'spotify:playlist:List1',name:'Evening mix',owner:{display_name:'Preview'},items:{total:sampleTracks.length}}]};
+ if(path.includes('/playlists/List1/'))return {items:sampleTracks.map(track=>({item:track,track})),total:sampleTracks.length};
+ if(path.includes('/playlists/List1'))return {name:'Evening mix',owner:{display_name:'Preview'},items:{total:sampleTracks.length}};
  if(path.includes('/search'))return {tracks:{items:sampleTracks},albums:{items:[sampleTracks[0].album]},artists:{items:sampleTracks[0].artists},playlists:{items:[]}};
  if(path.includes('/albums/')&&path.includes('/tracks'))return {items:sampleTracks,total:sampleTracks.length,next:null};
  if(path.includes('/albums/'))return {...sampleTracks[0].album,total_tracks:6,artists:sampleTracks[0].artists,tracks:{items:sampleTracks}};

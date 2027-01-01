@@ -56,6 +56,46 @@ function listener({search=[],storage={},respond}={}){
   return {calls,click,pick,element,context,data,writes:()=>calls.filter(c=>c.method!=='GET')};
 }
 
+test('a shared track appears inside CleanPlay and plays only on an explicit tap',async()=>{
+  const user=listener({respond:path=>path==='/tracks/Two'?track('Two'):null});
+  user.element('search-input').value='https://open.spotify.com/intl-en/track/Two?si=private#fragment';
+  await user.context.doSearch();
+  assert.deepEqual(user.calls.map(c=>c.path),['/tracks/Two']);
+  assert.equal(user.data.has('cp_search_history'),false);
+  assert.match(user.element('search-results').innerHTML,/Song Two/);
+  await user.click('search-results');
+  assert.deepEqual(user.writes().map(c=>c.body),[{context_uri:'spotify:album:Record',offset:{uri:'spotify:track:Two'}}]);
+});
+
+test('a slow shared track lookup cannot replace a newer search or a signed-out session',async()=>{
+  for(const action of ['search','signout']){
+    const pending=deferred();
+    const user=listener({search:[track('New')],respond:path=>path==='/tracks/Old'?pending.promise:null});
+    const input=user.element('search-input');
+    input.value='spotify:track:Old';
+    const lookup=user.context.doSearch();
+    if(action==='search'){input.value='new';await user.context.doSearch();}
+    else vm.runInContext('state._authEpoch=9',user.context);
+    const visible=user.element('search-results').innerHTML;
+    pending.resolve(track('Old'));await lookup;
+    assert.equal(user.element('search-results').innerHTML,visible);
+    assert.deepEqual(user.writes(),[]);
+  }
+});
+
+test('the player never hands unsupported items to a browser or plays a mismatched lookup',async()=>{
+  const user=listener({respond:()=>track('Other')});
+  vm.runInContext('state.inside=true',user.context);
+  for(const uri of ['spotify:episode:Pod','spotify:show:Show','spotify:audiobook:Book','spotify:chapter:Part','spotify:track:Wanted']){
+    user.element('search-input').value=uri;
+    await user.context.doSearch();
+    const result=user.element('search-results').innerHTML;
+    assert.match(result,/unavailable|not supported|only supports/i);
+    assert.doesNotMatch(result,/onclick|Other|href=/);
+  }
+  assert.deepEqual(user.calls.map(c=>c.path),['/tracks/Wanted']);
+});
+
 test('a search selection starts on the chosen track in its Spotify album so the next song can play',async()=>{
   const user=listener({search:[track('One'),track('Two')]});
   await user.pick(1);

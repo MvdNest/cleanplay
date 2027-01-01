@@ -2,7 +2,7 @@
 
 > Personal, text-only Spotify control. The app never renders album art or artist imagery.
 
-This document describes the v4.2.0 architecture and the constraints future changes must preserve.
+This document describes the v4.3.0 architecture and the constraints future changes must preserve.
 
 ## Deployment
 
@@ -27,6 +27,9 @@ If exactly one unrestricted Connect device is available, it may be selected even
 Spotify SDK device IDs are ephemeral session identifiers, not durable preferences. The app must recover clearly instead of routing controls to a remembered device that no longer exists.
 
 ### Web mode and continuation
+
+- The dedicated [in-app player](https://mvdnest.github.io/cleanplay/?player) uses the SDK and Web API. It hides external music links, presents Library in place of Web and keeps the local Saved list separate. Only an explicit switch changes the browser's startup choice. The existing `cp_start_web_v1` value is `player` for this layout, `1` for the external hub or `0` for normal startup. A short-lived mode flag alongside the OAuth attempt restores the layout after Spotify redirects back to the query-free URL. It carries no authorization data.
+- Connected Search resolves a canonical track ID into a selectable row and checks the current query and session before rendering. Track links never play automatically. The visible library list moves between the dedicated tab and the original Saved panel so access stays on demand.
 
 - A web-only launch skips token restoration, SDK loading, player lifecycle handlers and resume handoffs. The connected Web tab leaves existing playback intact. OAuth callbacks, deliberate player reloads and the explicit `?player` entry take precedence over the optional local startup preference. Keep the OAuth redirect query-free.
 - Construct HTTPS links from supported Spotify resources and encoded searches. Discard pasted query strings and fragments. On iOS outside Firefox, an explicit preference can wrap the same canonical URL in [Mozilla's Firefox scheme](https://github.com/mozilla-mobile/firefox-ios-open-in-client). Always keep the HTTPS Copy link fallback. Firefox controls image blocking. Spotify and iOS own external pages and system media UI.
@@ -326,3 +329,4 @@ A generic iOS wrapper around this web player has no demonstrated guarantee again
 18. **v4.0.6** - offers an explicit Reload player fallback after completed local start recovery still returns `404`, preserves the exact playback selection and queue/position in a validated one-shot per-tab handoff, and requires a fresh Play tap after reload. No automatic reload or startup autoplay is introduced; the cause of the observed same-page recovery failure remains unproven.
 19. **v4.1.0** - adds the web-only entry, iOS Firefox links, local link saving, connected browsing with paging, album and list continuation and queue refresh fixes.
 20. **v4.2.0** - refreshes web and connected screens, adds a shared waveform icon and larger touch controls, and uses the same local font offline. The Latin variable subset comes from @fontsource-variable/manrope 6.0.1 under the SIL Open Font License in fonts/OFL.txt. The decorative ribbon and logo are inline vectors. No media artwork or external font requests are required.
+21. **v4.3.0** - adds the dedicated text-only player entry, direct Library tab and in-app track link lookup. The separate web-only route is still available.

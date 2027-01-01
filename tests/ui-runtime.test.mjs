@@ -633,11 +633,27 @@ test('pasted links in connected Search do not leak to Spotify query or local sea
   context.openDetail = (...args) => calls.push(args);
   context.showOnWeb = item => calls.push(item.url);
   context.saveSearchTerm = () => assert.fail('link stored in history');
-  for (const value of ['https://open.spotify.com/playlist/List?si=removed', 'spotify:track:T',
+  for (const value of ['https://open.spotify.com/playlist/List?si=removed', 'spotify:episode:T',
     'https://example.org/?code=abc']) {
     input.value=value;
     await context.doSearch();
   }
-  assert.deepEqual(calls,[['playlist','List','playlist','spotify:playlist:List'],'https://open.spotify.com/track/T']);
+  assert.deepEqual(calls,[['playlist','List','playlist','spotify:playlist:List'],'https://open.spotify.com/episode/T']);
   assert.equal(requests.length,0);
+});
+
+test('inside playback honours a deliberate launch, OAuth return and the selected start mode', () => {
+  const prefs=new Map();
+  const context=runtime(['isInsideLaunch'],{URLSearchParams,localStorage:{getItem:key=>prefs.get(key)}});
+  assert.equal(context.isInsideLaunch(''),false);
+  prefs.set('cp_start_web_v1','1');
+  assert.equal(context.isInsideLaunch('?player'),true);
+  assert.equal(context.isInsideLaunch('?web'),false);
+  prefs.set('cp_oauth_inside_v1','1');
+  assert.equal(context.isInsideLaunch('?code=example&state=123'),true);
+  assert.equal(context.isInsideLaunch('?error=access_denied'),true);
+  assert.equal(context.isInsideLaunch(''),false);
+  prefs.set('cp_start_web_v1','player');
+  assert.equal(context.isInsideLaunch(''),true);
+  assert.equal(context.isInsideLaunch('?web'),false);
 });

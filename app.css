@@ -377,6 +377,21 @@ details[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
 .player-setup .setup-step{margin:12px 0 18px}
 .player-setup .developer-help>summary{color:var(--accent)}
 .player-setup .btn-primary{width:100%}
+.inside .setup-wrap{max-width:846px}
+.inside-intro h1{font-size:clamp(30px,5vw,46px);line-height:1.12;max-width:58%;letter-spacing:-.05em}
+.inside-intro .ribbon{width:54%}
+.inside .player-setup{max-width:600px;border:0;padding-top:0;margin:14px auto}
+.inside .player-setup>summary{font-size:20px;letter-spacing:-.6px;padding-top:0}
+.inside-preference{padding:12px 0;margin-bottom:12px;border-bottom:1px solid var(--border-soft)}
+.inside-preference p{color:var(--muted);font-size:14px;line-height:1.6}
+.inside-preference strong{color:var(--text)}
+.inside .web-row-link{display:none}
+#inside-autoplay:not([hidden]){padding:2px 16px 14px}
+.library-jumps{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.library-jumps .btn-ghost{padding-inline:14px}
+.library-jumps .web-tool{margin-left:auto}
+#view-spotify .list-section{padding-top:10px}
+#view-spotify .list-section-title{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;color:var(--accent)}
 #auth-status:not(:empty){padding:15px 18px;background:var(--surface);margin-bottom:20px;border-radius:12px}
 #auth-status:empty{display:none}
 #connect-feedback:not(:empty){margin-top:12px}
@@ -480,6 +495,12 @@ details[open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
   .connection-banner{padding:8px 18px;font-size:13px}
 }
 @media(max-width:480px){
+  .inside-intro h1{font-size:29px;max-width:69%}
+  .inside-intro .ribbon{width:44%;height:94%}
+  .inside-intro p{max-width:68%;font-size:13px}
+  .library-jumps .btn-ghost{padding-inline:12px;font-size:13px}
+  .library-jumps .web-tool{margin-left:0}
+  .library-jumps{gap:6px}
   .web-hero .ribbon{width:53%;height:70%;mask-image:linear-gradient(to right,transparent 20%,#000 45%)}
   .web-actions :is(.btn-accent,.btn-ghost){font-size:13px;padding:8px 14px}
   .search-history{margin-top:0;flex-wrap:nowrap;overflow-x:auto}

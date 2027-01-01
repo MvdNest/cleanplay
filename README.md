@@ -1,6 +1,15 @@
 # CleanPlay
 
-CleanPlay is a text-only Spotify companion for iPhone and desktop. Use [Web mode](https://mvdnest.github.io/cleanplay/?web) for direct access to Spotify's own player or [connect the CleanPlay player](https://mvdnest.github.io/cleanplay/?player#connect) for in-page controls. CleanPlay renders no album covers or artist images.
+CleanPlay is a text-only Spotify companion for iPhone and desktop. [Play in CleanPlay](https://mvdnest.github.io/cleanplay/?player) to listen without opening Firefox or the Spotify website for each song. [Web mode](https://mvdnest.github.io/cleanplay/?web) remains available separately. CleanPlay renders no album covers or artist images.
+
+## Listen inside CleanPlay
+
+1. Open **Play in CleanPlay**. To use this layout on future normal launches, enable **Always start in CleanPlay** during setup or in Settings. This replaces an earlier web-mode preference in this browser.
+2. If you are signed out, connect your Spotify Premium account using your app's Client ID. Spotify handles authorization on its own page and returns you to CleanPlay.
+3. Choose **This device** on Listen if another speaker is selected. Use Search to find music or paste a Spotify track, album, artist or playlist link. Select the song to play it.
+4. Open **Library** for recent music, liked songs and playlists. **Saved** holds the separate Listen Later list on this device.
+
+This mode uses Spotify's [Web Playback SDK](https://developer.spotify.com/personal/documentation/web-playback-sdk) and Web API. The complete Spotify website cannot be framed here. Podcast and audiobook links, Spotify-only mixes and playlist editing still require Spotify. CleanPlay cannot control what Spotify shows during sign-in or what iOS displays on its lock screen.
 
 ## Spotify Web on iPhone
 
@@ -55,7 +64,7 @@ The standalone option remains available, but CleanPlay cannot promise uninterrup
 1. Create or open an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
 2. Add CleanPlay's exact HTTPS address as a redirect URI. The trailing slash matters for the GitHub Pages deployment.
 3. On Spotify's [Personal tier](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers), add any permitted listener under User Management. The owner needs Premium.
-4. Choose **CleanPlay player** and enter the app's public Client ID. Never put a Spotify Client Secret into this browser-only app.
+4. Choose **Play in CleanPlay** and enter the app's public Client ID. Never put a Spotify Client Secret into this browser-only app.
 5. Leave the optional account field blank to lock CleanPlay to the first connected account, or enter a known Spotify account ID. This local guardrail supplements Spotify authorization. Changing the account requires clearing that site's data.
 
 Spotify's Web Playback SDK requires the `streaming`, `user-read-private`, and `user-read-email` authorization scopes. CleanPlay requests all three for SDK compatibility but never accesses, displays, persists, or logs the email address.
