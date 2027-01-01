@@ -47,6 +47,12 @@ Your manual queue takes precedence over automatic suggestions. Choosing a track 
 
 CleanPlay does not download music and cannot play while offline. The service worker caches only the app shell.
 
+## Lock screen on iPhone
+
+CleanPlay sends the song title, artist and album as text through the browser’s Media Session. On some phones, iOS picks the embedded audio player instead and displays “Spotify Embedded Player”.
+
+**Settings → Lock screen → Use Spotify for song titles** lets the embedded player send its own track information and handle media buttons. **Spotify may include album covers.** Leave this setting off for CleanPlay’s text-only mode. If a player is already connected, close and reopen CleanPlay after changing the setting, then select **This device** and play a song. Check the lock screen again after a track change. The choice is stored in this browser. The phone controls what ultimately appears.
+
 ## Playback on iPhone
 
 Use CleanPlay in **Safari** for longer listening. In the user's September 7, 2026 comparison, Safari advanced to the next song while the phone was locked; the standalone home-screen app waited until unlock. This is evidence for that device/session, not a guarantee for every iOS version or background condition.

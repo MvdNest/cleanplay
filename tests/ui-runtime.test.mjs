@@ -362,7 +362,7 @@ test('idle playback clears metadata and hides the mini-player immediately on ano
   }
   const state = { activeView: 'search', currentTrack: { name: 'Old track' }, currentTrackUri: 'spotify:track:A', currentTrackId: 'A' };
   const navigator = { mediaSession: { metadata: { title: 'Old track' }, playbackState: 'playing' } };
-  const context = runtime(['showIdle', 'updateMiniPlayer'], {
+  const context = runtime(['showIdle', 'updateMiniPlayer', 'updateMediaSession'], {
     state, navigator, lyricsCurrentTrackId: 'A', document: { getElementById: element }, renderResume() {}
   });
   assert.equal(element('mini-player').hidden, false);

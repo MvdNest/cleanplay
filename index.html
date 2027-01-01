@@ -16,7 +16,7 @@
 <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 <link rel="preload" href="./fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./app.css?v=4.6.0">
+<link rel="stylesheet" href="./app.css?v=4.7.0">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" width="0" height="0">
@@ -318,6 +318,15 @@
             </div>
             <button class="btn-ghost" type="button" onclick="showAutoplayHelp()">Autoplay help</button>
           </div>
+          <section class="settings-row" aria-labelledby="lock-screen-title">
+            <div class="settings-info">
+              <h2 class="settings-label" id="lock-screen-title">Lock screen</h2>
+              <p class="settings-detail" id="lock-screen-help">If you see “Spotify Embedded Player”, Spotify can send the song title and artist instead.</p>
+              <label class="lock-option"><input type="checkbox" id="spotify-lock-screen" aria-describedby="lock-screen-help lock-screen-warning" onchange="changeLockScreen(this)">Use Spotify for song titles</label>
+              <p class="settings-detail" id="lock-screen-warning">Spotify may include album covers. Keep this off for CleanPlay’s text-only mode.</p>
+              <p class="settings-detail" id="lock-screen-status" role="status"></p>
+            </div>
+          </section>
           <div class="settings-row">
             <div class="settings-info"><div class="settings-label">Sleep Timer</div><div class="settings-detail" id="sleep-status">Off</div></div>
             <button class="btn-ghost" onclick="openModal('sleep-timer')">Configure</button>
@@ -346,13 +355,13 @@
           </div>
           <div class="privacy-note">If a wake-up problem returns, copy this log before signing out. It is intentionally redacted and capped on this phone.</div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">Artwork boundary</div><div class="settings-detail">CleanPlay never loads or displays artwork. Spotify or iOS may still show Spotify-owned artwork outside CleanPlay when playback is delegated to the Spotify app; a web controller cannot suppress another app's lock-screen artwork.</div></div>
+            <div class="settings-info"><div class="settings-label">Artwork boundary</div><div class="settings-detail">CleanPlay displays no album art. Your phone controls the lock screen and may use information from Spotify’s player.</div></div>
           </div>
           <div class="settings-row">
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.6.0 - no album art</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.7.0 - no album art</div></div>
           </div>
         </div>
       </section>
@@ -421,10 +430,10 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 };
 </script>
 <script src="./library-backup.js"></script>
-<script defer src="./visuals.js?v=4.6.0"></script>
+<script defer src="./visuals.js?v=4.7.0"></script>
 <script>
 'use strict';
-const APP_VERSION = '4.6.0';
+const APP_VERSION = '4.7.0';
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
 // user-read-private. CleanPlay requests that compatibility scope but never accesses,
@@ -466,9 +475,11 @@ async function fetchState(guard){
   const fetchSequence=(state.fetchStateSequence||0)+1;
   state.fetchStateSequence=fetchSequence;
   const externalGuard=typeof guard==='function'?guard:function(){return true;};
-  const isCurrent=function(){return state.fetchStateSequence===fetchSequence&&externalGuard();};
+  const authEpoch=state._authEpoch, generation=state.sdkGeneration;
+  const isCurrent=function(){return state.fetchStateSequence===fetchSequence&&state._authEpoch===authEpoch&&state.sdkGeneration===generation&&externalGuard();};
   // Capture the previous state only to record an ambiguous end transition. The
   // poller never sends playback writes.
+  const mediaRevision=state.mediaRevision;
   const prevUri = state.currentTrackUri;
   const prevDur = state.localDuration;
   const prevProg = state.localProgress;
@@ -502,6 +513,7 @@ async function fetchState(guard){
     return true;
   }
   if(!data.item){
+    if(state.mediaRevision!==mediaRevision)return true;
     // A single empty/204 playback-state sample is common while Spotify changes
     // tracks or an iPhone wakes. Polling is read-only: it must never synthesize
     // /next or /play because that can skip the track Spotify just selected.
@@ -526,8 +538,9 @@ async function fetchState(guard){
   // Spotify quirk: /me/player returns progress_ms=0 for tracks playing on Web Playback SDK devices.
   // When the active device is our SDK, prefer the SDK's getCurrentState().position which is accurate.
   let progress = data.progress_ms || 0;
+  let sdkState=null;
   if(state.webPlayer && data.device?.id === state.cleanplayDeviceId){
-    const sdkState=await sdkCallWithin(function(){return state.webPlayer.getCurrentState();},800,null);
+    sdkState=await sdkCallWithin(function(){return state.webPlayer.getCurrentState();},800,null);
     if(!isCurrent())return false;
     if(sdkState && typeof sdkState.position === 'number') progress = sdkState.position;
   }
@@ -546,9 +559,14 @@ async function fetchState(guard){
   if(data.is_playing&&(!localSdkDevice||state.sdkPlaybackActive&&state._lastSdkPlayingUri===data.item.uri))consumeQueueLedger(data.item.uri);
   // Remember what's playing so the idle screen can offer "jump back in" after the session dies
   try{ localStorage.setItem(KEYS.lastPlayed, JSON.stringify({trackUri:data.item.uri,trackName:data.item.name,artists:(data.item.artists||[]).map(a=>a.name).join(', '),contextUri:data.context?.uri||null,ts:Date.now()})); }catch{}
+  // Publish before potentially slow context lookups. An SDK change during
+  // either network read owns the newer title, including while iOS is locked.
+  if(state.mediaRevision===mediaRevision && !(sdkState?.track_window?.current_track?.name && publishSdkMetadata(sdkState))){
+    updateMediaSession({...data,progress_ms:progress});
+  }
   const contextUpdated=await updateContextLine(data.context,data.item,isCurrent);
   if(contextUpdated===false||!isCurrent())return false;
-  updateNowPlaying(data);updateControls();updateMediaSession(data);
+  updateNowPlaying(data);updateControls();
   const shouldRefreshQueue=state._lastQueueTrackUri!==data.item.uri||Date.now()-(state._queueRefreshAt||0)>60000;
   if(shouldRefreshQueue){state._lastQueueTrackUri=data.item.uri;state._queueRefreshAt=Date.now();refreshUpNext();}
   if(state._sleepExpiredPending){state._sleepExpiredPending=false;setTimeout(finishSleepTimer,0);}
@@ -710,7 +728,7 @@ function showIdle(){
   updateMiniPlayer();
   document.getElementById('lyrics-section').style.display='none';
   lyricsCurrentTrackId = null;
-  if('mediaSession' in navigator){ navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; }
+  updateMediaSession(null);
 }
 
 function localPlaybackNeedsStart(){
@@ -1243,7 +1261,7 @@ function switchView(name){
   if(name==='spotify')loadSpotifyLibrary(true);
   if(name==='queue')loadQueue();
   if(name==='now-playing')refreshUpNext();
-  if(name==='settings')renderDiagnostics();
+  if(name==='settings'){renderDiagnostics();renderLockScreen();}
 }
 
 function updateMiniPlayer(){
@@ -1355,11 +1373,6 @@ function toast(msg,kind){const el=document.getElementById('toast');el.textConten
 
 function copyText(spanId,btnId){const t=document.getElementById(spanId).textContent;navigator.clipboard?.writeText(t).then(()=>{const btn=document.getElementById(btnId);btn.textContent='Copied';btn.classList.add('copied');setTimeout(()=>{btn.textContent='Copy';btn.classList.remove('copied');},2000);});}
 
-
-// ════ MEDIA SESSION (iOS / Android lock screen + hardware media keys) ════
-// Tells the OS what's playing so the lock screen / Control Center / hardware keys
-// drive Spotify. We deliberately omit artwork — CleanPlay never shows album art —
-// so the lock screen falls back to the app icon (the gold "C" favicon).
 
 // ════ COMING-UP PREVIEW ON NOW PLAYING ════
 // Shows the next ~4 upcoming tracks under the device bar without leaving Now Playing.
@@ -1500,32 +1513,61 @@ function updateLyricsHighlight(){
   lyricsActiveLineIdx = idx;
 }
 
+// The audio frame can own Now Playing on iOS. Its title option may also
+// publish covers, so only turn it on after an explicit choice in Settings.
+function spotifyLockScreenEnabled(){
+  try{return localStorage.getItem('cp_spotify_lock_screen_v1')==='1';}catch{return false;}
+}
+function renderLockScreen(){
+  const enabled=spotifyLockScreenEnabled();
+  document.getElementById('spotify-lock-screen').checked=enabled;
+  const pending=state.webPlayer&&state.sdkLockScreenEnabled!==enabled;
+  document.getElementById('lock-screen-status').textContent=pending
+    ?'Close and reopen CleanPlay to apply. The current player still uses the previous setting.'
+    :enabled?'Spotify titles enabled for playback on this device.':'';
+}
+function changeLockScreen(input){
+  try{localStorage.setItem('cp_spotify_lock_screen_v1',input.checked?'1':'0');}
+  catch{toast('This browser could not save the lock screen setting.','error');}
+  renderLockScreen();
+}
+
+// This is presentation only. No playback, queue, routing or sound-confirmation
+// decisions should depend on a metadata event.
+function publishSdkMetadata(sample){
+  const item=sample?.track_window?.current_track;
+  if(!item?.name||!state.accessToken||!state.sdkReady||!state.cleanplayDeviceId||
+     state.preferredTarget?.kind!=='here'||state.activeDeviceId!==state.cleanplayDeviceId)return false;
+  updateMediaSession({item,is_playing:!sample.paused,progress_ms:sample.position,duration_ms:sample.duration});
+  return true;
+}
 function updateMediaSession(data){
-  if(!('mediaSession' in navigator)) return;
-  if(!data || !data.item){
-    navigator.mediaSession.metadata = null;
-    navigator.mediaSession.playbackState = 'none';
-    return;
-  }
-  const t = data.item;
+  state.mediaRevision=(state.mediaRevision||0)+1;
+  const item=data?.item;
+  const title=item?.name||'';
+  const artist=(Array.isArray(item?.artists)?item.artists.map(a=>a?.name).filter(Boolean).join(', '):'')||item?.show?.name||'';
+  const album=item?.album?.name||'';
+  // A browser may fall back to its own tab title if Media Session is unavailable.
+  if(!state.defaultPageTitle)state.defaultPageTitle=document.title||'CleanPlay';
+  const pageTitle=title?[title,artist,'CleanPlay'].filter(Boolean).join(' — '):state.defaultPageTitle;
+  if(document.title!==pageTitle)document.title=pageTitle;
+  let session;
+  try{session=navigator.mediaSession;}catch{return;}
+  if(!session)return;
   try{
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title: t.name || '',
-      artist: (t.artists||[]).map(a=>a.name).join(', '),
-      album: t.album?.name || ''
-      // No artwork — CleanPlay is text-only by design. iOS falls back to the app icon.
-    });
+    if(!title)session.metadata=null;
+    else if(session.metadata?.title!==title||session.metadata.artist!==artist||session.metadata.album!==album){
+      session.metadata=new MediaMetadata({title,artist,album});
+    }
   }catch{}
-  navigator.mediaSession.playbackState = state.isPlaying ? 'playing' : 'paused';
-  if(t.duration_ms){
-    try{
-      navigator.mediaSession.setPositionState({
-        duration: t.duration_ms / 1000,
-        playbackRate: 1.0,
-        position: Math.min(state.localProgress||0, t.duration_ms) / 1000
-      });
-    }catch{}
-  }
+  try{session.playbackState=!title?'none':data.is_playing?'playing':'paused';}catch{}
+  try{
+    const duration=Number(data?.duration_ms||item?.duration_ms);
+    if(!title||!Number.isFinite(duration)||duration<=0){session.setPositionState();return;}
+    const position=Number(data.progress_ms??state.localProgress);
+    session.setPositionState({duration:duration/1000,playbackRate:1,
+      position:Number.isFinite(position)?Math.min(duration,Math.max(0,position))/1000:0});
+  }catch{}
 }
 
 // ════ WEB PLAYBACK SDK ════
@@ -1535,6 +1577,7 @@ function updateMediaSession(data){
 // route lease; the next real tap reactivates and re-transfers that generation.
 
 function showSetup(){
+  updateMediaSession(null);
   const visuals=document.getElementById('visuals-dialog');
   if(visuals?.open)visuals.close();
   document.getElementById('setup').style.display='block';
@@ -2018,7 +2061,9 @@ function createWebPlayer(){
   const generation=(state.sdkGeneration||0)+1;
   state.sdkGeneration=generation;
   makeSdkReadyPromise(generation);
+  state.sdkLockScreenEnabled=spotifyLockScreenEnabled();
   const player=new Spotify.Player({
+    enableMediaSession:state.sdkLockScreenEnabled,
     name:'CleanPlay - this device',
     getOAuthToken:function(callback){
       Promise.resolve(ensureToken()).then(function(ok){
@@ -2030,6 +2075,7 @@ function createWebPlayer(){
     volume:0.8
   });
   state.webPlayer=player;
+  if(state.activeView==='settings')renderLockScreen();
   // This generation is the replacement. Mark it healthy-but-connecting now so
   // an impatient second tap reuses it instead of churning another ephemeral
   // Spotify device ID before `ready`. The ready timeout marks it stale again.
@@ -2143,6 +2189,7 @@ function createWebPlayer(){
       // treating an idle null state as a dead device creates a rebuild loop.
       return;
     }
+    publishSdkMetadata(sdkState);
     const current=sdkState.track_window&&sdkState.track_window.current_track&&sdkState.track_window.current_track.uri;
     // `paused:false` at position zero is a loading hint, not proof of sound on
     // iOS. Confirm real progress before calling this generation audible or
@@ -3159,7 +3206,8 @@ async function togglePlay(forcePlaying){
       state.isPlaying=nextPlaying;
       state.sdkPlaybackActive=nextPlaying&&state.activeDeviceId===state.cleanplayDeviceId;
       if(nextPlaying&&state.sdkPlaybackActive)startPolling();
-      updateControls();if('mediaSession'in navigator)navigator.mediaSession.playbackState=nextPlaying?'playing':'paused';
+      updateControls();
+      try{if(navigator.mediaSession)navigator.mediaSession.playbackState=nextPlaying?'playing':'paused';}catch{}
     }
     return ok;
   };
@@ -4207,6 +4255,7 @@ function consumeLocalSuspend(){
   return duration;
 }
 window.addEventListener('storage',function(event){
+  if(event.key==='cp_spotify_lock_screen_v1')renderLockScreen();
   if(event.key!==KEYS.saved)return;
   renderSavedLibrary();
 });

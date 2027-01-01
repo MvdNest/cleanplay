@@ -241,6 +241,9 @@ body:has(.app.active .mini-player:not([hidden])) .toast{bottom:108px}
 /* Settings, dialogs, lyrics and feedback */
 .settings-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 0;border-bottom:1px solid var(--border-soft)}
 .settings-info{flex:1;min-width:0}
+.lock-option{display:flex;align-items:center;gap:10px;min-height:46px;margin-top:4px;font-size:14px;font-weight:700;cursor:pointer}
+.lock-option input{width:21px;height:21px;flex:none;accent-color:var(--accent);cursor:pointer}
+#lock-screen-status:not(:empty){margin-top:8px;color:var(--accent-bright)}
 .settings-label{color:var(--text);font-size:15px;font-weight:700;margin-bottom:5px}
 .settings-detail{font-size:13px;line-height:1.65;color:var(--muted);overflow-wrap:anywhere}
 .settings-group-title{color:var(--accent);font-size:18px;font-weight:750;margin:30px 0 14px}

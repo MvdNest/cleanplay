@@ -46,6 +46,7 @@ function loadFunctions(context, names) {
   const dependencies = names.includes('togglePlay') ? ['localPlaybackNeedsStart', 'playbackControlIsPlaying'] : [];
   if(names.some(name => ['executePlayerCommand','preparePlaybackIntent','playerCommand','setPreferredTarget','clearAuthTokens','nextTrack','prevTrack'].includes(name)))dependencies.push('clearReloadPlayback');
   if(names.includes('executePlayerCommand'))dependencies.push('isStartPlaybackCommand','cleanReloadPlaybackBody','offerPlayerReload');
+  if(names.includes('createWebPlayer'))dependencies.push('spotifyLockScreenEnabled','publishSdkMetadata','updateMediaSession');
   if(names.includes('api'))dependencies.push('diagnosticRequestCategory');
   if(names.includes('resumeSession'))dependencies.push('localRouteLeaseIsCurrent');
   new vm.Script([...new Set([...dependencies, ...names])].map(extractFunction).join('\n')).runInContext(context);
@@ -1998,4 +1999,91 @@ test('diagnostics allowlist request and readiness labels and safely import older
   assert.equal(legacy.request, 'none');
   assert.equal(legacy.playbackReadiness, 'unknown');
   assert.equal(context.sanitizeDiagnosticEntry({ ts: Date.now(), reason: 'not_found' }).reason, 'not_found');
+});
+
+function mediaPlayerFixture(pref=null){
+  const events={},session={positions:[],setPositionState(value){this.positions.push(value);}};
+  const player={addListener:(name,handler)=>events[name]=handler, connect:async()=>true};
+  const state={accessToken:'active',preferredTarget:{kind:'here'},activeDeviceId:'here',cleanplayDeviceId:'here',sdkReady:true};
+  let options;
+  const Spotify={Player:function(config){options=config;return player;}};
+  const context=contextWith({state,Spotify,window:{Spotify},navigator:{mediaSession:session},
+    document:{title:'CleanPlay'},localStorage:{getItem(){if(pref==='blocked')throw Error();return pref;}},
+    MediaMetadata:class{constructor(fields){Object.assign(this,fields);}},
+    makeSdkReadyPromise(){},noteDiagnostic(){},scheduleSdkProgressConfirmation(){}});
+  loadFunctions(context,['createWebPlayer']);
+  context.createWebPlayer();
+  const change=(title,paused=false)=>events.player_state_changed({
+    paused,position:12000,duration:180000,
+    track_window:{current_track:{name:title,uri:'spotify:track:'+title,artists:[{name:'A'},{name:'B'}],
+      album:{name:'Record',images:[{url:'https://example.invalid/art'}]}}}
+  });
+  return {context,change,options,session,state,events};
+}
+
+test('only an explicit local opt-in enables the Spotify frame media session',()=>{
+  for(const value of [null,'','0','true','blocked','1']){
+    const {options}=mediaPlayerFixture(value);
+    assert.equal(options.enableMediaSession,value==='1');
+  }
+});
+
+test('SDK transitions publish immediate text and seconds without artwork, queue changes or playback proof',()=>{
+  const {context,session,change,state}=mediaPlayerFixture();
+  change('First');
+  assert.deepEqual({...session.metadata},{title:'First',artist:'A, B',album:'Record'});
+  assert.match(context.document.title,/First.*A, B/);
+  assert.equal(session.playbackState,'playing');
+  assert.deepEqual({...session.positions.at(-1)},{duration:180,position:12,playbackRate:1});
+  assert.ok(!state.sdkPlaybackActive && !state.currentTrackUri);
+  change('Second',true);
+  assert.equal(session.metadata.title,'Second');
+  assert.equal(session.playbackState,'paused');
+  context.updateMediaSession(null);
+  assert.equal(context.document.title,'CleanPlay');
+  assert.equal(session.metadata,null);
+  assert.equal(session.playbackState,'none');
+  assert.equal(session.positions.at(-1),undefined);
+});
+
+test('idle SDK events, previous generations and remote playback cannot replace the selected media title',()=>{
+  const {session,change,state,events}=mediaPlayerFixture();
+  change('Keep');
+  events.player_state_changed(null);
+  state.preferredTarget.kind='remote';change('Remote');
+  state.preferredTarget.kind='here';state.activeDeviceId='other';change('Other');
+  state.activeDeviceId='here';state.sdkGeneration++;change('Stale');
+  assert.equal(session.metadata.title,'Keep');
+});
+
+test('media metadata is optional and invalid progress is bounded',()=>{
+  const {context,session,change}=mediaPlayerFixture();
+  context.updateMediaSession({item:{name:'Title',artists:[],duration_ms:2000},progress_ms:5100});
+  assert.equal(session.positions.at(-1).position,2);
+  Object.defineProperty(session,'playbackState',{set(){throw Error('unsupported');}});
+  assert.doesNotThrow(()=>change('NoThrow'));
+  delete context.navigator.mediaSession;
+  assert.doesNotThrow(()=>change('Fallback'));
+  assert.match(context.document.title,/Fallback/);
+});
+
+test('a delayed Web API response cannot replace a newer SDK event or publish after sign-out',async()=>{
+  for(const race of ['event','signout','replaced']){
+    const {context,state,change,session}=mediaPlayerFixture();
+    let finish;
+    Object.assign(context,{
+      api:()=>new Promise(resolve=>{finish=resolve;}),setPreferredTarget(){},startPolling(){},
+      updateContextLine:async()=>true,updateNowPlaying(){},updateControls(){},refreshUpNext(){},
+      consumeQueueLedger(){},sdkCallWithin:async()=>null
+    });
+    loadFunctions(context,['fetchState']);
+    const response=context.fetchState();
+    if(race==='signout'){state._authEpoch=1;context.updateMediaSession(null);}
+    else if(race==='replaced'){state.sdkGeneration++;context.updateMediaSession(null);}
+    else change('New');
+    finish({device:{id:'here'},is_playing:true,item:{name:'Old',uri:'spotify:track:Old',duration_ms:10000}});
+    await response;
+    if(race==='event')assert.equal(session.metadata.title,'New');
+    else assert.equal(session.metadata,null);
+  }
 });
