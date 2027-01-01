@@ -16,7 +16,7 @@
 <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 <link rel="preload" href="./fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./app.css?v=4.4.0">
+<link rel="stylesheet" href="./app.css?v=4.5.0">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" width="0" height="0">
@@ -76,104 +76,27 @@
 <div class="starting" id="starting">
   <div class="header-brand"><svg aria-hidden="true" class="brand-mark"><use href="#mark"/></svg>CleanPlay</div>
   <p role="status">Restoring your player…</p>
-  <a class="btn-ghost" href="./?web">Use Spotify Web instead</a>
 </div>
 <div class="setup-wrap" id="setup" style="display:none">
   <header class="setup-header">
     <div class="brand-group"><div class="header-brand"><svg aria-hidden="true" class="brand-mark"><use href="#mark"/></svg>CleanPlay</div></div>
-    <a class="btn-ghost" href="./?player" id="player-entry"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2 M3 14a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2z M21 14a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/></svg><span id="player-entry-label">Play in CleanPlay</span></a>
   </header>
-  <div class="inside-intro web-hero" hidden>
+  <div class="setup-intro">
     <svg aria-hidden="true" class="ribbon"><use href="#ribbon"/></svg>
     <h1>Play in CleanPlay</h1>
     <p>Search, play and queue music here with no album covers or artist photos.</p>
   </div>
   <div id="auth-status" role="status"></div>
-  <div id="web-start">
-    <div id="web-hub" class="web-grid">
-      <div class="web-hero">
-        <svg aria-hidden="true" class="ribbon"><use href="#ribbon"/></svg>
-        <h1 id="web-title" tabindex="-1">Spotify Web</h1>
-        <p>Play your music in Spotify’s web player.</p>
-        <div class="web-target" id="web-selection" hidden>
-          <span><small id="web-kind"></small><strong id="web-name"></strong></span>
-          <button class="icon-btn" type="button" onclick="setWebSelection(null)" aria-label="Clear selection">×</button>
-        </div>
-        <p class="web-radio" id="web-radio" hidden>For similar songs, open this in Spotify and choose <strong>… → Go to Radio</strong> if available.</p>
-        <div class="web-actions">
-          <a class="btn-accent" id="web-open" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Open Spotify ↗</a>
-          <button class="btn-ghost" id="web-copy" type="button" onclick="copyWebLink()"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z M4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 1"/></svg>Copy link</button>
-        </div>
-        <input class="web-address" id="web-address" aria-label="Spotify web address" readonly hidden onclick="this.select()">
-      </div>
-      <div class="web-main">
-        <form id="web-search" onsubmit="return submitWebSearch()">
-          <label class="visually-hidden" for="web-query">Search Spotify</label>
-          <div class="search-box"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0zM16 16l5 5"/></svg>
-            <input type="search" id="web-query" placeholder="Search or paste a Spotify link" maxlength="2048" autocomplete="off" enterkeyhint="search" oninput="this.setCustomValidity('')">
-            <button type="submit" aria-label="Search on Spotify"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
-          </div>
-        </form>
-        <div class="web-shortcuts">
-          <a data-web-route="/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/></svg>Home</a>
-          <a data-web-route="/collection/tracks" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 4 13C-4 4 7 0 12 6c5-6 16-2 8 7z"/></svg>Liked songs</a>
-          <a data-web-route="/collection" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h3v16H3zm6 0h3v16H9zm6 1 3-1 4 15-3 1z"/></svg>Library</a>
-        </div>
-        <div class="browser-choice">
-          <label id="firefox-choice" class="switch-line" hidden>Open Spotify links in Firefox<input id="use-firefox" type="checkbox" role="switch" onchange="changeWebBrowser(this.checked)"></label>
-          <p id="browser-note">To hide artwork on iPhone, turn on <strong>Block Images</strong> in Firefox.</p>
-        </div>
-      </div>
-      <div class="web-shelf">
-        <div class="web-shelf-title"><h2 class="web-heading">Listen Later</h2><button type="button" class="btn-ghost" onclick="toggleLinkForm()" id="add-link" aria-expanded="false" aria-controls="link-form">+ Add link</button></div>
-        <p>Saved in this browser.</p>
-        <form id="link-form" hidden onsubmit="return saveWebLink()">
-          <label class="field"><span class="field-label">Track, album, artist or playlist link</span><input id="link-url" type="text" inputmode="url" required placeholder="https://open.spotify.com/…" maxlength="2048" autocomplete="off" oninput="this.setCustomValidity('')"></label>
-          <label class="field"><span class="field-label">Name for your list</span><input id="link-name" type="text" required maxlength="180" placeholder="e.g. Sunday playlist" oninput="this.setCustomValidity('')"></label>
-          <div class="saved-tools"><button class="btn-accent" type="submit">Save link</button><button class="btn-ghost" type="button" onclick="toggleLinkForm()">Cancel</button></div>
-        </form>
-        <div class="field" id="web-filter-row" hidden><input type="search" aria-label="Filter saved music" id="web-filter" placeholder="Filter saved music" oninput="renderWebLibrary()"></div>
-        <div class="shelf-body">
-          <svg class="shelf-note line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 11h9M4 16h6M17 17V8l5-1M17 17a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0"/></svg>
-          <div id="web-list"></div>
-        </div>
-        <div class="saved-tools"><button class="web-tool" type="button" onclick="document.getElementById('web-import').click()"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 15v5h16v-5"/></svg>Import list</button><input id="web-import" type="file" accept="application/json,.json" hidden onchange="importSavedBackup(this).then(renderWebLibrary)"><button class="web-tool" type="button" onclick="exportSavedBackup()"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5"/></svg>Export list</button><button class="web-tool" type="button" id="web-manage" aria-pressed="false" onclick="manageWebList()">Edit list</button></div>
-      </div>
-      <div class="web-options">
-        <details class="web-help" id="autoplay-help">
-          <summary>Let Spotify pick the next songs</summary>
-          <p>In the Spotify desktop app, choose Profile → Settings → <strong>Autoplay</strong>. Turn it on for this account, including other devices if listed. Then start a song in Spotify Web.</p>
-          <p>Spotify chooses similar songs when the selection ends. For a mix based on one song, try <strong>… → Go to Radio</strong> in Spotify.</p>
-          <a href="https://support.spotify.com/us/article/autoplay/" target="_blank" rel="noopener noreferrer">Spotify Autoplay help ↗</a>
-        </details>
-        <details class="web-help">
-          <summary>Using Firefox on iPhone</summary>
-          <p>Open Firefox, then choose Menu → Settings → Block Images → Done. This setting affects other sites in Firefox too.</p>
-          <p>If iOS opens the Spotify app, use Copy link and paste the address into Firefox. Spotify officially supports Safari and Chrome on iPhone. Firefox playback can vary.</p>
-          <p>Sign in on Spotify’s site. Opening a link won’t transfer playback or your queue. CleanPlay can’t control images on Spotify or the lock screen.</p>
-          <a href="https://support.mozilla.org/en-US/kb/hide-images-firefox-ios" target="_blank" rel="noopener noreferrer">Firefox instructions ↗</a>
-        </details>
-        <div class="web-bookmark">
-          <label class="switch-line">Start CleanPlay in web mode<input id="web-default" type="checkbox" role="switch" onchange="changeWebDefault(this)"></label>
-          <p>Your saved sign-in won’t change.</p>
-          <a id="web-bookmark" href="./?web" target="_blank" rel="noopener noreferrer" hidden>Open web-only view ↗</a>
-        </div>
-      </div>
-    </div>
-  </div>
   <details class="player-setup" id="connect">
     <summary>Connect the CleanPlay player</summary>
     <p>Play and control music inside CleanPlay with Spotify Premium and your own Spotify Client ID.</p>
-    <div class="inside-preference" hidden>
-      <label class="switch-line">Always start in CleanPlay<input class="inside-default" type="checkbox" role="switch" onchange="changeInsideDefault(this)"></label>
-      <p>Spotify opens for sign-in, then returns you here. Choose <strong>This device</strong> to listen on this phone or computer.</p>
-    </div>
+    <p>Spotify opens for sign-in, then returns you here. Choose <strong>This device</strong> to listen on this phone or computer.</p>
     <details class="developer-help">
     <summary>How to get a Spotify Client ID</summary>
   <div class="setup-step">
     <h2>Create a Spotify Developer App</h2>
     <ol>
-      <li>Open <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a></li>
+      <li>Open the <strong>Spotify Developer Dashboard</strong></li>
       <li>Log in with your Spotify account, click <strong>Create App</strong></li>
       <li>Set <strong>App name</strong> and <strong>App description</strong> (e.g. "CleanPlay")</li>
       <li>For <strong>Redirect URI</strong>, paste exactly:</li>
@@ -199,7 +122,8 @@
   <details class="setup-step">
     <summary>Account lock · optional</summary>
     <p>Leave this blank and CleanPlay will automatically lock itself to the first Spotify account that connects successfully.</p>
-    <p>Advanced: if you already know your Spotify Web API user ID, enter it below. This is the long account ID returned by the API, not the friendly username shown on spotify.com.</p>    <div class="field">
+    <p>Use your Spotify account ID from the API if you already know it. Leave this field blank if you only know your display name.</p>
+    <div class="field">
       <label class="field-label" for="user-id-input">Spotify API user / account ID (advanced, optional)</label>
       <input type="text" id="user-id-input" placeholder="Leave blank for automatic first-account lock" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
     </div>
@@ -238,18 +162,14 @@
       <button class="tab" data-view="queue" onclick="switchView('queue')">
         <svg viewBox="0 0 24 24"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg><span class="tab-label">Queue</span>
       </button>
-      <button class="tab" data-view="spotify" onclick="switchView('spotify')" hidden>
+      <button class="tab" data-view="spotify" onclick="switchView('spotify')">
         <svg viewBox="0 0 24 24" aria-hidden="true" class="line-icon"><path d="M4 4v16M9 4v16M14 5l5 15"/></svg><span class="tab-label">Library</span>
-      </button>
-      <button class="tab external-only" data-view="web" onclick="switchView('web')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g></svg><span class="tab-label">Web</span>
       </button>
       <button class="tab tab-settings" data-view="settings" onclick="switchView('settings')">
         <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg><span class="tab-label">Settings</span>
       </button>
     </nav>
     <div class="view-shell" style="flex:1;display:flex;flex-direction:column;min-width:0">
-      <section class="view" id="view-web" aria-label="Spotify Web"></section>
       <section class="view" id="view-spotify" aria-label="Spotify library">
         <div class="view-header">
           <h1 class="view-title">Spotify library</h1>
@@ -257,9 +177,10 @@
             <button class="btn-ghost" type="button" onclick="jumpToLibrary('recent')">Recent</button>
             <button class="btn-ghost" type="button" onclick="jumpToLibrary('liked')">Liked songs</button>
             <button class="btn-ghost" type="button" onclick="jumpToLibrary('playlists')">Playlists</button>
-            <button class="web-tool" type="button" onclick="loadSpotifyLibrary()">Refresh</button>
+            <button class="library-refresh" type="button" onclick="loadSpotifyLibrary()">Refresh</button>
           </div>
         </div>
+        <div id="library-list"></div>
       </section>
       <section class="view active" id="view-now-playing">
         <div class="listening-grid"><div class="player-pane">
@@ -282,7 +203,7 @@
             <div class="np-track" id="np-track">—</div>
             <div class="np-artist" id="np-artist">—</div>
             <div class="np-album" id="np-album">-</div>
-            <div class="np-save-row"><button class="save-btn" id="np-save" type="button" onclick="toggleNowPlayingSave()" aria-pressed="false"><span class="save-mark" aria-hidden="true">+</span><span id="np-save-label">Listen later</span></button><button class="save-btn external-only" type="button" onclick="showOnWeb(state.currentTrack)">Spotify Web ↗</button></div>
+            <div class="np-save-row"><button class="save-btn" id="np-save" type="button" onclick="toggleNowPlayingSave()" aria-pressed="false"><span class="save-mark" aria-hidden="true">+</span><span id="np-save-label">Listen later</span></button></div>
             <div class="np-context" id="np-context" style="display:none">from <button type="button" class="ctx-link" id="np-context-link"></button><button class="ctx-save-btn" id="np-ctx-save" onclick="toggleContextSave()" title="Save"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41 0.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></button><span class="ctx-pos" id="np-context-pos"></span></div>
             <div class="lyrics-section" id="lyrics-section" style="display:none">
               <button class="lyrics-toggle" id="lyrics-toggle" onclick="toggleLyrics()">▼ Lyrics</button>
@@ -318,7 +239,6 @@
           </div>
           <div id="up-next-list"></div>
         </div>
-        <div class="listening-note external-only"><h2>Spotify Web</h2><p>Let Spotify pick similar songs, explore mixes or edit your playlists.</p><button class="btn-ghost" style="margin-top:16px" onclick="switchView('web')">Web options →</button></div>
         </aside></div>
       </section>
       <section class="view" id="view-search">
@@ -343,7 +263,6 @@
             <button class="filter-pill" aria-pressed="false" data-filter="album" onclick="setSearchFilter('album')">Albums</button>
             <button class="filter-pill" aria-pressed="false" data-filter="playlist" onclick="setSearchFilter('playlist')">Playlists</button>
           </div>
-          <button class="web-tool external-only" type="button" onclick="searchOnWeb()">Search on Spotify Web ↗</button>
           <div class="search-history" id="search-history"></div>
         </div>
         <div id="search-results"><div class="empty">Search for a track, artist, album or playlist.</div></div>
@@ -363,7 +282,6 @@
           </div>
         </div>
         <div id="saved-local-list"></div>
-        <details class="library-panel" id="spotify-library-panel" ontoggle="if(this.open)loadSpotifyLibrary()"><summary>Explore your Spotify library</summary><p>Recently played, liked songs and playlists. Loaded only when you open this section.</p><div id="library-list"></div></details>
       </section>
       <section class="view" id="view-queue">
         <div class="view-header"><h1 class="view-title">Up next</h1><p class="view-subtitle">Songs lined up in Spotify. Tap a song to play from there.</p></div>
@@ -376,7 +294,6 @@
           <div class="detail-subtitle" id="detail-subtitle">—</div>
           <div class="detail-actions">
             <button class="btn-accent" id="detail-play-all" onclick="detailPlayAll()">▶ Play all</button>
-            <button class="btn-ghost external-only" type="button" onclick="showOnWeb(state.detail)">Spotify Web ↗</button>
             <button class="btn-ghost icon-btn heart-btn" id="detail-save" onclick="detailToggleSave()" title="Save album / playlist" style="display:none;width:auto;padding:10px 14px;gap:8px"><svg viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41 0.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span id="detail-save-label">Save</span></button>
           </div>
         </div>
@@ -384,10 +301,6 @@
       </section>
       <section class="view" id="view-settings">
         <div class="view-header"><h1 class="view-title">Settings</h1></div>
-        <div class="inside-preference">
-          <label class="switch-line">Always start in CleanPlay<input class="inside-default" type="checkbox" role="switch" onchange="changeInsideDefault(this)"></label>
-          <p>Use the Spotify library here and hide links to the web player on normal launches.</p>
-        </div>
         <div class="help-details" id="inside-autoplay" hidden tabindex="-1">
           <p>Artist mix queues music from the artist and their collaborators. Spotify only sends the selected song and your own queue. Turn on Autoplay in Spotify’s desktop app under Profile → Settings for similar music after your selection. Some devices may stop instead.</p>
         </div>
@@ -437,7 +350,7 @@
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.4.0 - text only</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.5.0 - text only</div></div>
           </div>
         </div>
       </section>
@@ -484,8 +397,7 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 <script src="./library-backup.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '4.4.0';
-const WEB_ONLY = isWebOnlyLaunch(window.location.search);
+const APP_VERSION = '4.5.0';
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
 // user-read-private. CleanPlay requests that compatibility scope but never accesses,
@@ -930,7 +842,7 @@ async function doSearch(){
   if(!q){results.innerHTML='<div class="empty">Search for a track, artist, album, or playlist.</div>';return;}
   const shared=spotifyResource(q);
   if(shared){
-    document.getElementById('search-input').value=shared.url;
+    document.getElementById('search-input').value=shared.uri;
     results.innerHTML='';
     if(['playlist','album','artist'].includes(shared.type)){
       return openDetail(shared.type,shared.uri.split(':')[2],shared.type,shared.uri);
@@ -946,13 +858,10 @@ async function doSearch(){
         :'<div class="empty">This song is unavailable. Check the link or search by name.</div>';
       return;
     }
-    if(state.inside){
-      results.innerHTML='<div class="empty">CleanPlay only supports music links for songs, artists, albums and playlists.</div>';
-      return;
-    }
-    return showOnWeb(shared);
+    results.innerHTML='<div class="empty">CleanPlay only supports music links for songs, artists, albums and playlists.</div>';
+    return;
   }
-  if(!spotifyDestination(q)){results.innerHTML='<div class="empty">Enter a search or a full open.spotify.com link.</div>';return;}
+  if(!validSearchTerm(q)){results.innerHTML='<div class="empty">Search by name or paste a Spotify music link.</div>';return;}
   saveSearchTerm(q);
   results.innerHTML = '<div class="empty"><span class="spinner"></span>searching…</div>';
   const path='/search?q='+encodeURIComponent(q)+'&type='+filter+'&market=from_token&limit=10';
@@ -1191,7 +1100,7 @@ function searchArtistSongs(){
   return setSearchFilter('track');
 }
 
-let _likedUris = []; // populated by loadLibrary, consumed by shuffleLiked
+let _likedUris = []; // populated by loadSpotifyLibrary, consumed by shuffleLiked
 
 
 // Both views index into the same snapshot when a row is tapped. An older
@@ -1260,48 +1169,6 @@ async function loadDevices(){
   }).join('');
 }
 
-
-
-
-// A direct player link works even if this browser normally starts on the
-// external link page. Only the user's switch changes the saved preference.
-function isInsideLaunch(search){
-  const params=new URLSearchParams(search);
-  if(params.has('player'))return true;
-  try{
-    if(params.has('code')||params.has('error'))return localStorage.getItem('cp_oauth_inside_v1')==='1'||localStorage.getItem('cp_start_web_v1')==='player';
-    return !params.has('web')&&localStorage.getItem('cp_start_web_v1')==='player';
-  }catch{return false;}
-}
-function configureInsidePlayer(inside){
-  state.inside=inside;
-  document.body.classList.toggle('inside',inside);
-  document.querySelectorAll('.external-only').forEach(el=>el.hidden=inside);
-  document.querySelector('[data-view="spotify"]').hidden=!inside;
-  document.querySelector('.inside-intro').hidden=!inside;
-  document.querySelector('#connect .inside-preference').hidden=!inside;
-  document.getElementById('web-start').hidden=inside;
-  document.getElementById('inside-autoplay').hidden=true;
-  const panel=document.getElementById('spotify-library-panel');
-  panel.open=false;
-  panel.hidden=inside;
-  const destination=inside?document.getElementById('view-spotify'):panel;
-  destination.appendChild(document.getElementById('library-list'));
-  const entry=document.getElementById('player-entry');
-  entry.href=inside?'./?web':'./?player';
-  document.getElementById('player-entry-label').textContent=inside?'Web options':'Play in CleanPlay';
-  let saved=false;
-  try{saved=localStorage.getItem('cp_start_web_v1')==='player';}catch{}
-  document.querySelectorAll('.inside-default').forEach(el=>el.checked=saved);
-}
-function changeInsideDefault(input){
-  try{localStorage.setItem('cp_start_web_v1',input.checked?'player':'0');}
-  catch{input.checked=!input.checked;toast('Could not save the start mode.','error');return;}
-  document.getElementById('web-default').checked=false;
-  if(input.checked&&!state.inside)configureInsidePlayer(true);
-  document.querySelectorAll('.inside-default').forEach(el=>el.checked=input.checked);
-  toast(input.checked?'CleanPlay will open here next time.':'Normal startup restored for next time.','success');
-}
 async function jumpToLibrary(key){
   await loadSpotifyLibrary(true);
   if(state.activeView!=='spotify')return;
@@ -1311,32 +1178,7 @@ async function jumpToLibrary(key){
   section.scrollIntoView({block:'start'});
 }
 
-// Spotify Web is an external destination. Only construct canonical links,
-// never forward the page address, a callback, or a pasted query string.
-function isWebOnlyLaunch(search){
-  const params=new URLSearchParams(search);
-  if(params.has('code')||params.has('error')||params.has('player'))return false;
-  if(params.has('web'))return true;
-  let preferred=false;
-  try{preferred=localStorage.getItem('cp_start_web_v1')==='1';}catch{}
-  // An explicit in-player reload must return to the selected song, even if
-  // the next normal launch has just been set to Web.
-  if(preferred)try{
-    const handoff=JSON.parse(sessionStorage.getItem('cp_reload_playback_v1'));
-    const age=Date.now()-handoff?.createdAt;
-    if(handoff?.version===1&&age>=0&&age<=600000)return false;
-  }catch{}
-  return preferred;
-}
-function changeWebDefault(input){
-  try{
-    localStorage.setItem('cp_start_web_v1',input.checked?'1':'0');
-    toast(input.checked?'Next launch will open web mode.':'Normal startup restored.','success');
-  }catch{
-    input.checked=!input.checked;
-    toast('This browser could not save the preference.','error');
-  }
-}
+// Treat pasted links as identifiers only. Never navigate to the supplied address.
 function spotifyResource(value){
   if(typeof value!=='string')return null;
   const input=value.trim();
@@ -1344,192 +1186,20 @@ function spotifyResource(value){
     /^https:\/\/open\.spotify\.com\/(?:intl-[a-zA-Z-]{2,10}\/)?(track|artist|album|playlist|show|episode|audiobook|chapter)\/([A-Za-z0-9]{1,128})\/?(?:[?#][^\s]*)?$/.exec(input);
   if(!match)return null;
   const [,type,id]=match;
-  return {type,uri:'spotify:'+type+':'+id,url:'https://open.spotify.com/'+type+'/'+id};
+  return {type,uri:'spotify:'+type+':'+id};
 }
-function spotifyDestination(input){
-  const q=input.trim();
-  const resource=spotifyResource(q);
-  if(resource)return resource.url;
-  if(!q)return 'https://open.spotify.com/search';
-  if(q.length>500 || /(?:[a-z][\w+.-]*:\/|^\/\/|^spotify:|spotify\.(?:com|link)\/|(?:^|[?&#\s])(?:code|state|access_token|refresh_token|code_verifier|token)=|[\u0000-\u001f])/i.test(q) || /^\.+$/.test(q))return null;
-  return 'https://open.spotify.com/search/'+encodeURIComponent(q);
-}
-function webHref(url,firefox){
-  return firefox?'firefox://open-url?url='+encodeURIComponent(url):url;
-}
-function configureWebLink(link,url){
-  link.href=webHref(url,state.useFirefox);
-  link.target=state.useFirefox?'_self':'_blank';
-  link.rel='noopener noreferrer';
-}
-function setupWebHub(){
-  const ios=usesIosPlaybackLifecycle(),inFirefox=/FxiOS/i.test(navigator.userAgent);
-  const canOfferFirefox=ios&&!inFirefox;
-  let preferred=false;
-  try{preferred=localStorage.getItem('cp_web_firefox_v1')==='1';}catch{}
-  try{document.getElementById('web-default').checked=localStorage.getItem('cp_start_web_v1')==='1';}catch{}
-  state.useFirefox=canOfferFirefox&&preferred;
-  document.getElementById('firefox-choice').hidden=!canOfferFirefox;
-  document.getElementById('use-firefox').checked=state.useFirefox;
-  if(ios)document.getElementById('browser-note').textContent='To hide artwork, turn on Block Images in Firefox settings.';
-  setWebSelection(null);
-  renderWebLibrary();
-}
-function changeWebBrowser(value){
-  state.useFirefox=!!value;
-  try{localStorage.setItem('cp_web_firefox_v1',value?'1':'0');}catch{}
-  setWebSelection(state.webSelection);
-  renderWebLibrary();
-}
-function setWebSelection(item){
-  let resource=spotifyResource(item?.uri);
-  if(!resource&&typeof item?.query==='string'){
-    const url=spotifyDestination(item.query);
-    if(url)resource={type:'search',query:item.query,url};
-  }
-  if(!resource&&['/collection','/collection/tracks'].includes(item?.route)){
-    resource={type:'library',route:item.route,url:'https://open.spotify.com'+item.route};
-  }
-  state.webSelection=resource?{...resource,name:savedText(item.name)||resource.type}:null;
-  document.getElementById('web-selection').hidden=!resource;
-  document.getElementById('web-radio').hidden=!['track','album','artist'].includes(resource?.type);
-  document.getElementById('web-kind').textContent=resource?.type||'';
-  document.getElementById('web-name').textContent=state.webSelection?.name||'';
-  document.getElementById('web-address').hidden=true;
-  const primary=document.getElementById('web-open');
-  primary.textContent=state.useFirefox?'Open in Firefox ↗':resource?'Open '+resource.type+' ↗':'Open Spotify ↗';
-  configureWebLink(primary,resource?.url||'https://open.spotify.com/');
-  document.querySelectorAll('[data-web-route]').forEach(function(link){
-    configureWebLink(link,'https://open.spotify.com'+link.dataset.webRoute);
-    link.onclick=()=>setWebSelection({route:link.dataset.webRoute,name:link.textContent});
-  });
+function validSearchTerm(q){
+  if(q.length>500 || /(?:[a-z][\w+.-]*:\/|^\/\/|^spotify:|spotify\.(?:com|link)\/|(?:^|[?&#\s])(?:code|state|access_token|refresh_token|code_verifier|token)=|[\u0000-\u001f])/i.test(q) || /^\.+$/.test(q))return false;
+  return true;
 }
 function showAutoplayHelp(){
-  if(state.inside){
-    const help=document.getElementById('inside-autoplay');
-    help.hidden=false;
-    help.focus({preventScroll:true});
-    help.scrollIntoView({block:'center'});
-    return;
-  }
-  switchView('web');
-  const help=document.getElementById('autoplay-help');
-  help.open=true;
-  help.querySelector('summary').focus({preventScroll:true});
+  const help=document.getElementById('inside-autoplay');
+  help.hidden=false;
+  help.focus({preventScroll:true});
   help.scrollIntoView({block:'center'});
-}
-function showOnWeb(item){
-  if(state.inside)return;
-  if(!spotifyResource(item?.uri)){toast('This item has no Spotify web link.','error');return;}
-  switchView('web');
-  if(!document.getElementById('link-form').hidden)toggleLinkForm();
-  setWebSelection(item);
-  document.getElementById('web-open').focus({preventScroll:true});
-}
-async function copyWebLink(){
-  const url=state.webSelection?.url||'https://open.spotify.com/';
-  try{await navigator.clipboard.writeText(url);toast('Spotify link copied','success');}
-  catch{
-    const field=document.getElementById('web-address');
-    field.value=url;field.hidden=false;field.focus();field.select();
-    toast('Select and copy the address shown.');
-  }
-}
-function searchOnWeb(){
-  const input=document.getElementById('search-input');
-  document.getElementById('web-query').value=input.value;
-  submitWebSearch();
-}
-function submitWebSearch(){
-  if(state.inside)return false;
-  const input=document.getElementById('web-query');
-  const url=spotifyDestination(input.value);
-  if(!url){
-    if(state.activeView==='search')switchView('web');
-    input.setCustomValidity('Enter a search or a full open.spotify.com music or podcast link.');
-    input.reportValidity();return false;
-  }
-  input.setCustomValidity('');
-  const resource=spotifyResource(input.value);
-  setWebSelection(resource||{query:input.value,name:input.value.trim()||'Search'});
-  const link=document.createElement('a');
-  configureWebLink(link,url);
-  link.click();
-  return false;
-}
-function toggleLinkForm(){
-  const form=document.getElementById('link-form'),button=document.getElementById('add-link');
-  form.hidden=!form.hidden;
-  button.setAttribute('aria-expanded',String(!form.hidden));
-  if(form.hidden){form.reset();button.focus({preventScroll:true});return;}
-  const input=document.getElementById('link-url'),name=document.getElementById('link-name');
-  const candidate=state.webSelection?.uri?state.webSelection:spotifyResource(document.getElementById('web-query').value);
-  if(candidate&&!input.value){
-    input.value=candidate.url;
-    name.value=candidate.name||'';
-  }
-  input.setCustomValidity('');name.setCustomValidity('');
-  (input.value?name:input).focus();
-}
-function saveWebLink(){
-  const input=document.getElementById('link-url'),name=document.getElementById('link-name');
-  const resource=spotifyResource(input.value);
-  if(!resource||!['track','album','artist','playlist'].includes(resource.type)){
-    input.setCustomValidity('Paste a full open.spotify.com link for a track, album, artist or playlist.');
-    input.reportValidity();return false;
-  }
-  if(!name.value.trim()){name.setCustomValidity('Enter a name for your list.');name.reportValidity();return false;}
-  if(isSaved(resource.type,resource.uri)){toast('Already in Listen Later');return false;}
-  if(toggleSavedItem({uri:resource.uri,type:resource.type,name:name.value})){
-    input.value='';name.value='';document.getElementById('web-filter').value='';
-    toggleLinkForm();renderWebLibrary();
-  }
-  return false;
-}
-function manageWebList(){
-  state.editWebList=!state.editWebList;
-  renderWebLibrary();
-}
-function renderWebLibrary(){
-  const list=document.getElementById('web-list'),manage=document.getElementById('web-manage');
-  const items=readSavedLibrary(),q=document.getElementById('web-filter').value.trim().toLowerCase();
-  const matches=items.filter(item=>[item.name,item.subtitle,item.type].join(' ').toLowerCase().includes(q));
-  if(!items.length)state.editWebList=false;
-  document.getElementById('web-filter-row').hidden=items.length<6&&!q;
-  manage.hidden=!items.length;
-  manage.setAttribute('aria-pressed',String(!!state.editWebList));
-  manage.textContent=state.editWebList?'Done':'Edit list';
-  list.replaceChildren();
-  if(!matches.length){
-    const empty=document.createElement('p');
-    empty.className='shelf-empty';
-    empty.textContent=q?'No saved items match.':'Add a Spotify link to save music for later.';
-    list.appendChild(empty);
-  }
-  for(const item of matches){
-    const resource=spotifyResource(item.uri);if(!resource)continue;
-    const row=document.createElement('div'),link=document.createElement('a');
-    const text=document.createElement('span'),title=document.createElement('strong'),subtitle=document.createElement('small');
-    row.className='web-row';configureWebLink(link,resource.url);
-    link.onclick=()=>setWebSelection(item);
-    title.textContent=item.name;subtitle.textContent=item.type+(item.subtitle?' · '+item.subtitle:'');
-    text.append(title,subtitle);link.append(text,'↗');row.appendChild(link);
-    if(state.editWebList){
-      const remove=document.createElement('button');
-      remove.className='icon-btn item-remove';remove.type='button';remove.textContent='×';
-      remove.setAttribute('aria-label','Remove '+item.name+' from Listen Later');
-      remove.onclick=function(){
-        if(isSaved(item.type,item.uri))toggleSavedItem(item);
-        renderWebLibrary();
-      };
-      row.appendChild(remove);
-    }
-    list.appendChild(row);
-  }
 }
 
 function switchView(name){
-  if(state.inside&&name==='web')return;
   if(!document.getElementById('view-'+name))return;
   const previous=state.activeView||'now-playing';
   if(previous==='now-playing'&&name!==previous)document.getElementById('up-next-section').style.display='none';
@@ -1542,12 +1212,7 @@ function switchView(name){
   document.querySelector('.tab[data-view="'+name+'"]')?.classList.add('active');
   document.querySelectorAll('.tab').forEach(function(tab){if(tab.dataset.view===name)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');});
   updateMiniPlayer();
-  if(name==='web'){
-    document.getElementById('view-web').appendChild(document.getElementById('web-hub'));
-    document.getElementById('web-bookmark').hidden=false;
-    setWebSelection(state.webSelection);renderWebLibrary();
-  }
-  if(name==='library')loadLibrary();
+  if(name==='library')renderSavedLibrary();
   if(name==='spotify')loadSpotifyLibrary(true);
   if(name==='queue')loadQueue();
   if(name==='now-playing')refreshUpNext();
@@ -1837,17 +1502,14 @@ function updateMediaSession(data){
 function showSetup(){
   document.getElementById('setup').style.display='block';
   document.getElementById('app').classList.remove('active');
-  document.getElementById('web-start').appendChild(document.getElementById('web-hub'));
-  document.getElementById('web-bookmark').hidden=true;
-  setWebSelection(null);renderWebLibrary();
   document.getElementById('redirect-uri-display').textContent = REDIRECT_URI;
   const savedClientId = localStorage.getItem(KEYS.clientId);
   const savedUserId = localStorage.getItem(KEYS.expectedUserId);
   if(savedClientId)document.getElementById('client-id-input').value = savedClientId;
   if(savedUserId)document.getElementById('user-id-input').value = savedUserId;
-  if(state.inside||savedClientId||window.location.hash==='#connect')document.getElementById('connect').open=true;
-  if(state.inside)window.scrollTo(0,0);
-  else if(window.location.hash==='#connect')document.getElementById('connect').scrollIntoView();
+  document.getElementById('connect').open=true;
+  if(window.location.hash==='#connect')document.getElementById('connect').scrollIntoView();
+  else window.scrollTo(0,0);
 }
 
 
@@ -1928,11 +1590,9 @@ function setPreferredTarget(kind,deviceId){
   try{localStorage.setItem(KEYS.preferredTarget,JSON.stringify({version:1,kind:state.preferredTarget.kind}));}catch{}
 }
 state.preferredTarget=preferredTargetFromStorage();
-if(!WEB_ONLY){
-  try{localStorage.setItem(KEYS.preferredTarget,JSON.stringify({version:1,kind:state.preferredTarget.kind}));}catch{}
-  state.reloadPlayback=readReloadPlayback();
-  if(state.preferredTarget.kind!=='here')clearReloadPlayback();
-}
+try{localStorage.setItem(KEYS.preferredTarget,JSON.stringify({version:1,kind:state.preferredTarget.kind}));}catch{}
+state.reloadPlayback=readReloadPlayback();
+if(state.preferredTarget.kind!=='here')clearReloadPlayback();
 
 function cleanReloadPlaybackBody(value){
   if(!value||typeof value!=='object'||Array.isArray(value))return null;
@@ -3143,7 +2803,7 @@ async function executePlayerCommand(command,requestFactory,commandId){
     if(!isCurrentCommand())return false;
     if(!found){
       noteDiagnostic('playback','command_failed',{command:command,reason:'device_missing',target:'none',outcome:'failed',durationMs:Date.now()-commandStartedAt});
-      setConnectionHealth('error','Choose where to play','Tap Here to use this device, or open Spotify on another device.','Choose a playback device before trying that control.');
+      setConnectionHealth('error','Choose where to play','Select This device or choose an available playback device.','Choose a playback device before trying that control.');
       return false;
     }
   }
@@ -3247,7 +2907,7 @@ function preparePlaybackIntent(label,run){
   }
   if(!wantsHere){
     if(!state.activeDeviceId){
-      setConnectionHealth('error','Choose where to play','Tap Here to use this device, or open Spotify on another device.','Choose a playback device before trying that control.');
+      setConnectionHealth('error','Choose where to play','Select This device or choose an available playback device.','Choose a playback device before trying that control.');
       return true;
     }
     return false;
@@ -3800,8 +3460,7 @@ function savedActionButton(item){
 }
 function trackActionsHtml(track){
   const queueSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h10v-2H7v2zm0 4h10v-2H7v2zM7 7v2h14V7H7zm12 4h-2v2h-2v2h2v2h2v-2h2v-2h-2z"/></svg>';
-  const web=!state.inside&&spotifyResource(track.uri)?'<button class="icon-btn web-row-link" type="button" onclick="showOnWeb(this.dataset)" data-uri="'+escapeHtml(track.uri)+'" data-name="'+escapeHtml(track.name)+'" aria-label="Open '+escapeHtml(track.name)+' in Spotify Web options" title="Spotify Web options">↗</button>':'';
-  return '<div class="item-actions"><button class="icon-btn" type="button" onclick="event.stopPropagation();addToQueue(\''+escapeAttr(track.uri)+'\',event)" aria-label="Add to queue" title="Add to queue">'+queueSvg+'</button>'+savedActionButton(savedItemFromEntity(track,'track'))+web+'</div>';
+  return '<div class="item-actions"><button class="icon-btn" type="button" onclick="event.stopPropagation();addToQueue(\''+escapeAttr(track.uri)+'\',event)" aria-label="Add to queue" title="Add to queue">'+queueSvg+'</button>'+savedActionButton(savedItemFromEntity(track,'track'))+'</div>';
 }
 function renderArtistItem(artist,index){
   if(!artist?.uri)return '';
@@ -3879,13 +3538,9 @@ function updateDetailSaveBtn(){
   const supported=['album','artist','playlist'].includes(state.detail.type);button.style.display=supported?'inline-flex':'none';if(!supported)return;
   const saved=isSaved(state.detail.type,state.detail.uri);state.detail.saved=saved;button.classList.toggle('liked',saved);button.setAttribute('aria-pressed',String(saved));if(label)label.textContent=saved?'Saved for later':'Listen later';
 }
-async function loadLibrary(){
-  renderSavedLibrary();
-  if(document.getElementById('spotify-library-panel')?.open)return loadSpotifyLibrary(true);
-}
 async function loadSpotifyLibrary(reuseLoaded=false){
   if(state.spotifyLibraryPromise)return state.spotifyLibraryPromise;
-  // Returning from a detail preserves expanded pages. Reopening the panel refreshes.
+  // Returning from a detail preserves expanded pages. The Library refresh button requests new data.
   if(reuseLoaded&&state.libraryLoaded)return;
   const list=document.getElementById('library-list');if(!list)return;
   const work=(async function(){
@@ -4161,7 +3816,6 @@ function accountLockMatches(expected,candidate){
 function clearOAuthAttempt(){
   localStorage.removeItem(KEYS.codeVerifier);
   localStorage.removeItem(KEYS.oauthState);
-  localStorage.removeItem('cp_oauth_inside_v1');
 }
 function clearAuthTokens(){
   clearReloadPlayback();
@@ -4218,7 +3872,6 @@ async function startAuth(){
     const challenge=await pkceChallenge(verifier);
     localStorage.setItem(KEYS.codeVerifier,verifier);
     localStorage.setItem(KEYS.oauthState,oauthState);
-    localStorage.setItem('cp_oauth_inside_v1',state.inside?'1':'0');
     const params=new URLSearchParams({response_type:'code',client_id:clientId,scope:SCOPES,redirect_uri:REDIRECT_URI,state:oauthState,code_challenge_method:'S256',code_challenge:challenge});
     window.location='https://accounts.spotify.com/authorize?'+params.toString();
   }catch{
@@ -4230,7 +3883,7 @@ async function handleAuthCallback(){
   if(code===null&&error===null)return false;
   const verifier=localStorage.getItem(KEYS.codeVerifier);
   const stateIsValid=timingSafeTokenEqual(localStorage.getItem(KEYS.oauthState),params.get('state'));
-  clearOAuthAttempt();window.history.replaceState(null,null,REDIRECT_URI+(state.inside?'?player':''));
+  clearOAuthAttempt();window.history.replaceState(null,null,REDIRECT_URI);
   if(!stateIsValid){
     authDiagnostic('oauth_state_mismatch',{reason:'auth',outcome:'failed'});
     showSetup();setAuthStatus('Secure sign-in check failed. Start the Spotify connection again.','error');return false;
@@ -4518,10 +4171,8 @@ function consumeLocalSuspend(){
 }
 window.addEventListener('storage',function(event){
   if(event.key!==KEYS.saved)return;
-  renderWebLibrary();
-  if(!WEB_ONLY)renderSavedLibrary();
+  renderSavedLibrary();
 });
-if(!WEB_ONLY){
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='hidden'){
     preserveLocalPlaybackOnSuspend();
@@ -4556,7 +4207,6 @@ window.addEventListener('online',function(){
   noteDiagnostic('network','online',{reason:'online',target:state.preferredTarget.kind,outcome:'retry'});
   scheduleForegroundResume('online');
 });
-}
 
 function registerServiceWorker(){
   if(!('serviceWorker' in navigator) || !window.isSecureContext)return;
@@ -4566,14 +4216,7 @@ function registerServiceWorker(){
 
 window.addEventListener('DOMContentLoaded',async()=>{
   registerServiceWorker();
-  setupWebHub();
-  configureInsidePlayer(!WEB_ONLY&&isInsideLaunch(window.location.search));
   try{
-    if(WEB_ONLY){
-      document.getElementById('setup').style.display='block';
-      document.getElementById('connect').hidden=true;
-      return;
-    }
     initSeekDrag();renderSearchHistory();renderSongMode();
     await decideNextScreen();
   }finally{document.getElementById('starting').hidden=true;}

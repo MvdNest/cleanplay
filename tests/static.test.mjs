@@ -84,10 +84,10 @@ test('redesign assets are included in the offline shell', () => {
   }
 });
 
-test('web and player share local type, the theme and unique HTML controls', () => {
+test('player uses local type, the theme and unique HTML controls', () => {
   const shell = html.split('<script')[0];
   const ids = Array.from(shell.matchAll(/\bid="([^"]+)"/g), m => m[1]);
-  assert.ok(ids.includes('web-query') && ids.includes('np-track'));
+  assert.ok(ids.includes('search-input') && ids.includes('np-track'));
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(html.includes(`<meta name="theme-color" content="${manifest.theme_color}">`));
   assert.ok(css.includes('--bg:' + manifest.background_color));
@@ -95,4 +95,11 @@ test('web and player share local type, the theme and unique HTML controls', () =
   assert.doesNotMatch(css, /@import|url\(["']?https?:/);
   assert.ok(css.includes('./fonts/manrope-latin.woff2'));
   assert.equal(readFileSync(new URL('../fonts/manrope-latin.woff2', import.meta.url)).toString('ascii', 0, 4), 'wOF2');
+});
+
+test('there is no web player, outbound Spotify link or external browser shortcut in CleanPlay', () => {
+  assert.doesNotMatch(html, /https?:\/\/open\.spotify\.com|firefox:|[?]web\b|showOnWeb|web-hub|web-open|data-view="web"|external-only|web-row-link|window\.open\s*\(/i);
+  assert.doesNotMatch(html, /<a\b[^>]*href\s*=\s*["'][^"']*spotify/i);
+  assert.match(html, /<button class="tab" data-view="spotify"[^>]*\)">/);
+  assert.match(html, /<section [^>]*id="view-spotify"[^>]*>(?:(?!<\/section>)[\s\S])*id="library-list"/);
 });

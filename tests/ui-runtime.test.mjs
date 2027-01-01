@@ -45,7 +45,7 @@ test('showApp starts normal recovery without needing the removed PWA banner', ()
 const musicHelpers = ['renderMusicPage', 'startMusicPage', 'loadMoreMusic'];
 function searchRuntime() {
   const state = { searchFilter: 'track' }, input = { value: 'first' }, results = { innerHTML: '' }, requests = [];
-  const context = runtime(['doSearch', 'spotifyDestination', 'spotifyResource', ...musicHelpers], {
+  const context = runtime(['doSearch', 'validSearchTerm', 'spotifyResource', ...musicHelpers], {
     state, document: { getElementById: id => id === 'search-input' ? input : results },
     saveSearchTerm() {}, api(path) { const pending = deferred(); requests.push({ path, ...pending }); return pending.promise; },
     renderTrackItem: item => `track:${item.name}`, renderAlbumItem: item => `album:${item.name}`,
@@ -213,16 +213,20 @@ test('modal focus is contained and returns to the trigger after Escape, includin
   assert.equal(document.activeElement, trigger); assert.equal(modal.classList.contains('active'), false);
 });
 
-test('Listen Later is local-first and does not request Spotify data until expanded', async () => {
-  const panel = { open: false }; let savesRendered = 0, spotifyLoaded = 0;
-  const context = runtime(['loadLibrary'], {
-    document: { getElementById: () => panel }, renderSavedLibrary() { savesRendered += 1; },
-    loadSpotifyLibrary() { spotifyLoaded += 1; }
+test('Saved stays local, Library loads on demand, and obsolete views cannot replace the player', () => {
+  const calls = [], state={activeView:'search'};
+  const views={classList:{add(){}}};
+  const context=runtime(['switchView'],{
+    state, window:{scrollTo(){}}, document:{getElementById:id=>['view-library','view-spotify'].includes(id)?views:null,
+    querySelectorAll:()=>[],querySelector:()=>null},updateMiniPlayer(){},
+    renderSavedLibrary(){calls.push('saved');},loadSpotifyLibrary(){calls.push('spotify');}
   });
-  await context.loadLibrary();
-  assert.equal(savesRendered, 1); assert.equal(spotifyLoaded, 0);
-  panel.open = true; await context.loadLibrary();
-  assert.equal(savesRendered, 2); assert.equal(spotifyLoaded, 1);
+  context.switchView('library');
+  assert.deepEqual(calls,['saved']);
+  context.switchView('web');
+  assert.equal(state.activeView,'library');
+  context.switchView('spotify');
+  assert.deepEqual(calls,['saved','spotify']);
 });
 
 test('simultaneous remote library opens share one fetch and tolerate unavailable tracks', async () => {
@@ -543,35 +547,14 @@ test('Now Playing counts positions in the full playlist including unavailable en
   assert.equal(elements['np-context-pos'].textContent, '· track 2 of 122');
 });
 
-test('web-only launches bypass the connected session without swallowing OAuth or explicit player reloads', () => {
-  let preferred = '0', reload = null;
-  const ctx = runtime(['isWebOnlyLaunch'], {
-    URLSearchParams,
-    localStorage: {getItem(key) { assert.equal(key, 'cp_start_web_v1'); return preferred; }},
-    sessionStorage: { getItem: () => reload }
-  });
-  assert.equal(ctx.isWebOnlyLaunch(''), false);
-  assert.equal(ctx.isWebOnlyLaunch('?web'), true);
-  preferred = '1';
-  assert.equal(ctx.isWebOnlyLaunch(''), true);
-  for (const query of ['?code=abc&state=123', '?web&error=access_denied', '?player']) {
-    assert.equal(ctx.isWebOnlyLaunch(query), false);
-  }
-  reload = JSON.stringify({version:1,createdAt:Date.now()});
-  assert.equal(ctx.isWebOnlyLaunch(''), false);
-  assert.equal(ctx.isWebOnlyLaunch('?web'), true);
-  reload = JSON.stringify({version:1,createdAt:Date.now()-610000});
-  assert.equal(ctx.isWebOnlyLaunch(''), true);
-});
-
-test('Spotify Web accepts canonical music links and strips sharing data and fragments', () => {
-  const ctx = runtime(['spotifyResource', 'spotifyDestination'], {});
+test('pasted Spotify resources yield only an internal identifier with no URL or sharing data', () => {
+  const ctx = runtime(['spotifyResource'], {});
   for (const type of ['track','playlist','album','artist','episode','show','chapter','audiobook']) {
     const uri = 'spotify:' + type + ':A9b';
     const url = 'https://open.spotify.com/' + type + '/A9b';
-    assert.deepEqual({...ctx.spotifyResource(uri)}, {uri,type,url});
+    assert.deepEqual({...ctx.spotifyResource(uri)}, {uri,type});
     const input = url.replace('.com/', '.com/intl-en/') + '/?si=removed#ignored';
-    assert.equal(ctx.spotifyDestination(input), url);
+    assert.deepEqual({...ctx.spotifyResource(input)}, {uri,type});
   }
   for (const bad of [null, {}, 'spotify:user:A', 'spotify:track:a:b', 'spotify:album:../settings',
     'https://open.spotify.com.attacker.invalid/track/A', 'https://open.spotify.com@attacker.invalid/track/A',
@@ -580,80 +563,25 @@ test('Spotify Web accepts canonical music links and strips sharing data and frag
   }
 });
 
-test('web searches stay on Spotify, preserve special characters and reject pasted callbacks', () => {
-  const ctx = runtime(['spotifyResource','spotifyDestination','webHref'], {});
-  const input = 'Folk & jazz / café? #1';
-  const url = 'https://open.spotify.com/search/' + encodeURIComponent(input);
-  assert.equal(ctx.spotifyDestination(input), url);
-  assert.equal(ctx.spotifyDestination(''), 'https://open.spotify.com/search');
-  assert.equal(ctx.webHref(url, false), url);
-  assert.equal(ctx.webHref(url, true), 'firefox://open-url?url=' + encodeURIComponent(url));
+test('music terms allow special characters and reject URLs and pasted callbacks', () => {
+  const ctx = runtime(['validSearchTerm'], {});
+  assert.equal(ctx.validSearchTerm('Folk & jazz / café? #1'), true);
   for (const value of ['https://example.org/?code=abc', '//example.org/', 'https://spotify.link/redirect',
     'spotify:unrecognised:A', 'access_token=abc', 'x?code_verifier=abc', '..', 'x'.repeat(501)]) {
-    assert.equal(ctx.spotifyDestination(value), null);
+    assert.equal(ctx.validSearchTerm(value), false);
   }
-});
-
-test('the Firefox preference is opt-in on iOS and never self-launches in Firefox', () => {
-  for (const [ios, userAgent, pref, expected] of [[true,'Safari','1',true], [true,'FxiOS/150','1',false],
-    [true,'Safari','0',false], [false,'Firefox','1',false]]) {
-    const state = {}, elements = {};
-    const ctx = runtime(['setupWebHub','configureWebLink','webHref'], {
-      state, usesIosPlaybackLifecycle: () => ios, navigator:{userAgent},
-      localStorage:{getItem: () => pref}, document:{getElementById:id => elements[id] ||= {}},
-      renderWebLibrary() {}, setWebSelection() {}
-    });
-    ctx.setupWebHub();
-    assert.equal(state.useFirefox, expected);
-    const link = {};
-    ctx.configureWebLink(link,'https://open.spotify.com/');
-    assert.equal(link.rel,'noopener noreferrer');
-    assert.equal(link.href.startsWith('firefox:'), expected);
-    assert.equal(link.target,expected?'_self':'_blank');
-  }
-});
-
-test('saving a pasted Spotify link strips tracking and cannot toggle off an existing item', () => {
-  const saved = [], input = {value:'https://open.spotify.com/album/ABC?si=tracking'}, name = {value:'Weekend'};
-  const ctx = runtime(['saveWebLink','spotifyResource'], {
-    document:{getElementById:id => id==='link-url'?input:id==='link-name'?name:{}},
-    isSaved: (type,uri) => saved.some(item=>item.uri===uri),
-    toggleSavedItem(item) { saved.push({...item}); return true; },
-    toggleLinkForm() {}, renderWebLibrary() {}, toast() {}
-  });
-  assert.equal(ctx.saveWebLink(),false);
-  input.value='spotify:album:ABC'; name.value='Another name';
-  assert.equal(ctx.saveWebLink(),false);
-  assert.deepEqual(saved,[{uri:'spotify:album:ABC',type:'album',name:'Weekend'}]);
 });
 
 test('pasted links in connected Search do not leak to Spotify query or local search history', async () => {
   const {context, input, requests} = searchRuntime();
   const calls = [];
   context.openDetail = (...args) => calls.push(args);
-  context.showOnWeb = item => calls.push(item.url);
   context.saveSearchTerm = () => assert.fail('link stored in history');
   for (const value of ['https://open.spotify.com/playlist/List?si=removed', 'spotify:episode:T',
     'https://example.org/?code=abc']) {
     input.value=value;
     await context.doSearch();
   }
-  assert.deepEqual(calls,[['playlist','List','playlist','spotify:playlist:List'],'https://open.spotify.com/episode/T']);
+  assert.deepEqual(calls,[['playlist','List','playlist','spotify:playlist:List']]);
   assert.equal(requests.length,0);
-});
-
-test('inside playback honours a deliberate launch, OAuth return and the selected start mode', () => {
-  const prefs=new Map();
-  const context=runtime(['isInsideLaunch'],{URLSearchParams,localStorage:{getItem:key=>prefs.get(key)}});
-  assert.equal(context.isInsideLaunch(''),false);
-  prefs.set('cp_start_web_v1','1');
-  assert.equal(context.isInsideLaunch('?player'),true);
-  assert.equal(context.isInsideLaunch('?web'),false);
-  prefs.set('cp_oauth_inside_v1','1');
-  assert.equal(context.isInsideLaunch('?code=example&state=123'),true);
-  assert.equal(context.isInsideLaunch('?error=access_denied'),true);
-  assert.equal(context.isInsideLaunch(''),false);
-  prefs.set('cp_start_web_v1','player');
-  assert.equal(context.isInsideLaunch(''),true);
-  assert.equal(context.isInsideLaunch('?web'),false);
 });

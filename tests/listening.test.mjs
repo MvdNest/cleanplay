@@ -16,7 +16,7 @@ function deferred(){
   const promise=new Promise(done=>{resolve=done;});
   return {promise,resolve};
 }
-function listener({search=[],storage={},respond}={}){
+function listener({search=[],storage={},respond,query=''}={}){
   const calls=[],elements=new Map(),events=new Map(),data=new Map(Object.entries(storage));
   const element=id=>{
     if(!elements.has(id))elements.set(id,{
@@ -28,7 +28,7 @@ function listener({search=[],storage={},respond}={}){
   };
   const context=vm.createContext({
     URL,URLSearchParams,Response,AbortController,console,
-    navigator:{onLine:true},window:{location:{href:'https://test.invalid/',search:''},scrollTo(){},addEventListener:(k,cb)=>events.set(k,cb)},
+    navigator:{onLine:true},window:{location:{href:'https://test.invalid/'+query,search:query},scrollTo(){},addEventListener:(k,cb)=>events.set(k,cb)},
     document:{visibilityState:'visible',getElementById:element,querySelectorAll:()=>[],querySelector:()=>null,addEventListener(){}},
     localStorage:{getItem:key=>data.get(key)??null,setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)},
     sessionStorage:{getItem:()=>null,removeItem(){}},setTimeout(){},clearTimeout(){},setInterval(){},clearInterval(){},
@@ -53,8 +53,22 @@ function listener({search=[],storage={},respond}={}){
     await context.doSearch();
     await click('search-results',index);
   }
-  return {calls,click,pick,element,context,data,writes:()=>calls.filter(c=>c.method!=='GET')};
+  return {calls,click,pick,element,context,data,events,writes:()=>calls.filter(c=>c.method!=='GET')};
 }
+
+test('old launch bookmarks and preferences still run player startup and keep saved music', async()=>{
+  for(const query of ['', '?web','?player','?web&code=callback&state=example']){
+    const saved='[{"type":"track","uri":"spotify:track:Keep","name":"Keep"}]';
+    const user=listener({query,storage:{cp_start_web_v1:'1',cp_web_firefox_v1:'1',cp_saved_v1:saved}});
+    let started=0;
+    Object.assign(user.context,{initSeekDrag(){},renderSearchHistory(){},renderSongMode(){},decideNextScreen(){started++;}});
+    await user.events.get('DOMContentLoaded')();
+    assert.equal(started,1);
+    assert.equal(user.data.get('cp_saved_v1'),saved);
+    assert.equal(user.context.window.location.search,query);
+    assert.deepEqual(user.calls,[]);
+  }
+});
 
 test('a shared track appears inside CleanPlay and plays only on an explicit tap',async()=>{
   const user=listener({respond:path=>path==='/tracks/Two'?track('Two'):null});
@@ -63,6 +77,8 @@ test('a shared track appears inside CleanPlay and plays only on an explicit tap'
   assert.deepEqual(user.calls.map(c=>c.path),['/tracks/Two']);
   assert.equal(user.data.has('cp_search_history'),false);
   assert.match(user.element('search-results').innerHTML,/Song Two/);
+  assert.equal(user.element('search-input').value,'spotify:track:Two');
+  assert.doesNotMatch(user.element('search-results').innerHTML,/showOnWeb|https?:|href=|↗/);
   await user.click('search-results');
   assert.deepEqual(user.writes().map(c=>c.body),[{context_uri:'spotify:album:Record',offset:{uri:'spotify:track:Two'}}]);
 });
@@ -85,7 +101,6 @@ test('a slow shared track lookup cannot replace a newer search or a signed-out s
 
 test('the player never hands unsupported items to a browser or plays a mismatched lookup',async()=>{
   const user=listener({respond:()=>track('Other')});
-  vm.runInContext('state.inside=true',user.context);
   for(const uri of ['spotify:episode:Pod','spotify:show:Show','spotify:audiobook:Book','spotify:chapter:Part','spotify:track:Wanted']){
     user.element('search-input').value=uri;
     await user.context.doSearch();
