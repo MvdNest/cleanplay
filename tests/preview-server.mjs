@@ -11,10 +11,23 @@ loadSpotifySdk=async()=>true;registerServiceWorker=()=>{};setupMediaSession=()=>
 resumeSession=async()=>true;startPolling=()=>{};startProgressTick=()=>{};
 function demoPaint(){Object.assign(state,{currentTrack:sampleTracks[demoIndex],currentTrackUri:sampleTracks[demoIndex].uri,currentTrackId:sampleTracks[demoIndex].id,isPlaying:demoPlaying,localProgress:67000,localDuration:sampleTracks[demoIndex].duration_ms});updateNowPlaying({item:state.currentTrack,device:demoDevice});updateControls();}
 api=async(path,method,body)=>{
- if(method==='PUT'||method==='POST'){if(path.includes('/pause'))demoPlaying=false;else if(path.includes('/next'))demoIndex=(demoIndex+1)%sampleTracks.length;else if(path.includes('/play')){demoPlaying=true;if(body?.uris){const index=sampleTracks.findIndex(t=>t.uri===body.uris[0]);if(index>=0)demoIndex=index;}}demoPaint();return {};}
+ if(method==='PUT'||method==='POST'){
+  if(path.includes('/pause'))demoPlaying=false;
+  else if(path.includes('/next'))demoIndex=(demoIndex+1)%sampleTracks.length;
+  else if(path.includes('/previous'))demoIndex=(demoIndex+sampleTracks.length-1)%sampleTracks.length;
+  else if(path.startsWith('/me/player/play')){
+   demoPlaying=true;
+   const selected=body?.offset?.uri||body?.uris?.[0];
+   const index=sampleTracks.findIndex(t=>t.uri===selected);
+   if(index>=0)demoIndex=index;
+   else if(body?.context_uri)demoIndex=0;
+  }
+  demoPaint();return {};
+ }
  if(path.includes('/search'))return {tracks:{items:sampleTracks},albums:{items:[sampleTracks[0].album]},artists:{items:sampleTracks[0].artists},playlists:{items:[]}};
+ if(path.includes('/albums/')&&path.includes('/tracks'))return {items:sampleTracks,total:sampleTracks.length,next:null};
  if(path.includes('/albums/'))return {...sampleTracks[0].album,total_tracks:6,artists:sampleTracks[0].artists,tracks:{items:sampleTracks}};
- if(path.includes('/queue'))return {currently_playing:sampleTracks[demoIndex],queue:sampleTracks.slice(1)};
+ if(path.includes('/queue'))return {currently_playing:sampleTracks[demoIndex],queue:sampleTracks.slice(demoIndex+1)};
  if(path.includes('/devices'))return {devices:[demoDevice]};
  if(path==='/me/player')return {item:sampleTracks[demoIndex],device:demoDevice,is_playing:demoPlaying,shuffle_state:false,repeat_state:'off',progress_ms:67000};
  return {items:[]};
@@ -31,7 +44,7 @@ http.createServer((request,response)=>{
  const path=new URL(request.url,'http://127.0.0.1').pathname;
  response.setHeader('Cache-Control','no-store');
  if(path==='/preview'){
-  let html=readFileSync(new URL('index.html',root),'utf8').replace(/<script id="cleanplay-spotify-sdk"[^>]*><\/script>/,'');
+  let html=readFileSync(new URL('index.html',root),'utf8');
   html=html.replace('</body>','<script>'+fixtures+'</script></body>');
   response.setHeader('Content-Type','text/html; charset=utf-8');response.end(html);return;
  }

@@ -1,6 +1,20 @@
 # CleanPlay
 
-CleanPlay is a private, text-only Spotify controller designed for iPhone and desktop. The interface never renders album artwork or artist images. Version 4.0 focuses on simpler listening, a substantially revised responsive interface, and evidence-based recovery.
+CleanPlay is a text-only Spotify companion for iPhone and desktop. Use [Web mode](https://mvdnest.github.io/cleanplay/?web) for direct access to Spotify's own player or [connect the CleanPlay player](https://mvdnest.github.io/cleanplay/?player#connect) for in-page controls. CleanPlay renders no album covers or artist images.
+
+## Spotify Web on iPhone
+
+1. In Firefox, turn on **Menu → Settings → Block Images → Done**. This is a browser-wide preference. [Mozilla instructions](https://support.mozilla.org/en-US/kb/hide-images-firefox-ios)
+2. Open [CleanPlay Web](https://mvdnest.github.io/cleanplay/?web) in Firefox. From a different iOS browser, you can enable **Open Spotify links in Firefox**. If iOS opens the app, copy the link and paste it in Firefox.
+3. Open Spotify, search or choose a saved item. Sign in and press Play on Spotify's site. Choose **Start CleanPlay in web mode** to skip connected-player startup in this browser on future launches.
+
+Web mode needs no developer app and makes no Spotify API requests. The connected player's **Web** tab shares the same shortcuts while the existing session remains active. Link sharing transfers neither sign-in nor playback state. Spotify can show artwork outside CleanPlay. [Spotify lists Chrome and Safari on iOS](https://support.spotify.com/us/article/web-player-help/), so Firefox playback can vary.
+
+## What plays next
+
+For Spotify's own similar-song recommendations, enable **Profile → Settings → Autoplay** in the Spotify desktop app and start playback on Spotify Web. You can also open a song in Spotify and choose **… → Go to Radio** where available. [Spotify Autoplay](https://support.spotify.com/us/article/autoplay/) · [Spotify Radio](https://support.spotify.com/us/article/spotify-radio/)
+
+Inside the connected player, picking a search result starts its album at the selected track when available. Album and playlist rows keep their original context. Listen Later, Liked Songs and Recently Played continue through the available tracks from your selection, up to 50 per start. Deliberately queued songs take priority over these additional tracks. Spotify owns playback transitions. A single or final track may still be the last song if the device does not supply Autoplay.
 
 ## Highlights
 
@@ -20,7 +34,7 @@ CleanPlay is a private, text-only Spotify controller designed for iPhone and des
 
 CleanPlay does not download music and cannot play while offline. The service worker caches only the app shell.
 
-## Best way to use it on iPhone
+## Connected playback on iPhone
 
 Use CleanPlay in **Safari** for longer listening. In the user's September 7, 2026 comparison, Safari advanced to the next song while the phone was locked; the standalone home-screen app waited until unlock. This is evidence for that device/session, not a guarantee for every iOS version or background condition.
 
@@ -36,13 +50,13 @@ Keep the old icon until you have exported its Listen Later list. Safari and the 
 
 The standalone option remains available, but CleanPlay cannot promise uninterrupted locked-screen playback there. It leaves Spotify's player in charge of natural track transitions and does not add fake audio, background polling, or automatic rebuild loops. A long hidden period alone no longer retires an otherwise healthy player; pauses never activate or transfer the local player. Other Spotify Connect devices remain optional, not a requirement.
 
-## Setup
+## Optional connected-player setup
 
 1. Create or open an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
 2. Add CleanPlay's exact HTTPS address as a redirect URI. The trailing slash matters for the GitHub Pages deployment.
-3. In Development Mode, add any permitted listener under the app's User Management settings. Spotify currently limits Development Mode apps and requires the app owner to have Premium.
-4. Open CleanPlay and enter the app's Client ID. A Client ID is public by design; never put a Spotify Client Secret into this browser-only app.
-5. Leave the optional account field blank to lock CleanPlay to the first account that connects, or enter a known Spotify Web API account/user ID. This local guardrail is not a second password and does not replace Spotify authorization or Development Mode access control. Once a browser is locked, deliberately changing the account requires clearing that site's data.
+3. On Spotify's [Personal tier](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers), add any permitted listener under User Management. The owner needs Premium.
+4. Choose **CleanPlay player** and enter the app's public Client ID. Never put a Spotify Client Secret into this browser-only app.
+5. Leave the optional account field blank to lock CleanPlay to the first connected account, or enter a known Spotify account ID. This local guardrail supplements Spotify authorization. Changing the account requires clearing that site's data.
 
 Spotify's Web Playback SDK requires the `streaming`, `user-read-private`, and `user-read-email` authorization scopes. CleanPlay requests all three for SDK compatibility but never accesses, displays, persists, or logs the email address.
 

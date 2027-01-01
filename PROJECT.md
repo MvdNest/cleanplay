@@ -2,7 +2,7 @@
 
 > Personal, text-only Spotify control. The app never renders album art or artist imagery.
 
-This document describes the v4.0.6 architecture and the constraints future changes must preserve.
+This document describes the v4.1.0 architecture and the constraints future changes must preserve.
 
 ## Deployment
 
@@ -17,7 +17,7 @@ Allow roughly 60-120 seconds after a push for Pages to rebuild. A service worker
 
 ## Product direction
 
-CleanPlay provides a calm Spotify interface with text metadata and no artwork. It has two playback patterns:
+CleanPlay provides a text-only Spotify interface. The [Web mode entry](https://mvdnest.github.io/cleanplay/?web) opens Spotify's own site on a user action. The optional connected player has two playback patterns.
 
 1. **Play here:** use Spotify's Web Playback SDK to make CleanPlay itself the playback device. On iPhone without the Spotify app, ordinary Safari is the currently user-verified route for locked-screen track transitions. Let an active SDK queue continue while iOS keeps it alive, preserve the remaining queue locally, and reuse a healthy player after suspension. Require a fresh user-activated registration only when actual playback/device evidence warrants a replacement.
 2. **Remote:** optionally control a speaker, computer, car, or another Spotify Connect device.
@@ -25,6 +25,13 @@ CleanPlay provides a calm Spotify interface with text metadata and no artwork. I
 If exactly one unrestricted Connect device is available, it may be selected even while inactive. If no Connect device exists, an intentional Play tap may prepare the local SDK target. Never send a playback-start request with neither an explicit target nor a currently active Spotify session.
 
 Spotify SDK device IDs are ephemeral session identifiers, not durable preferences. The app must recover clearly instead of routing controls to a remembered device that no longer exists.
+
+### Web mode and continuation
+
+- A web-only launch skips token restoration, SDK loading, player lifecycle handlers and resume handoffs. The connected Web tab leaves existing playback intact. OAuth callbacks, deliberate player reloads and the explicit `?player` entry take precedence over the optional local startup preference. Keep the OAuth redirect query-free.
+- Construct HTTPS links from supported Spotify resources and encoded searches. Discard pasted query strings and fragments. On iOS outside Firefox, an explicit preference can wrap the same canonical URL in [Mozilla's Firefox scheme](https://github.com/mozilla-mobile/firefox-ios-open-in-client). Always keep the HTTPS Copy link fallback. Firefox controls image blocking. Spotify and iOS own external pages and system media UI.
+- The connected player sends one targeted selection to Spotify, preserving a playlist or album offset, the user's queue, or up to 50 songs from the selected list. A single saved link can use a bounded metadata lookup after gesture activation. A newer selection, pause or target change must supersede that lookup. Polling remains read-only. The client cannot switch on [Spotify Autoplay](https://support.spotify.com/us/article/autoplay/) or guarantee recommendations after a single or final track.
+- Search, album tracks, playlists, likes and history page only on request. Build local API paths from bounded offsets or numeric history cursors. Never send a bearer token to a response-supplied URL. Queue and Coming up share a guarded snapshot and ignore older responses.
 
 ### First-principles decisions
 
@@ -168,7 +175,7 @@ CleanPlay **does not call the generic writes**. Listen Later is local under `cp_
 - Create playlists with `POST /me/playlists`, not `/users/{id}/playlists`.
 - Use `/me/library` to follow/unfollow/check playlists; legacy `/playlists/{id}/followers` is obsolete for Development Mode.
 - Playlist response fields changed from `tracks` to `items`, and entry `track` to `item`.
-- Development Mode exposes item contents only for playlists the user owns or collaborates on. Other playlists may provide metadata/context but no enumerable list.
+- The [December 2026 changelog](https://developer.spotify.com/personal/documentation/web-api/references/changes/december-2026) renames Development Mode to Personal and corrects earlier playlist guidance. Visibility and authorization determine whether accessible user playlists can be read.
 - Search defaults to 5 and allows at most 10 results per request; paginate with `offset`.
 - Artist top tracks, several bulk/browse/public-user endpoints, and some response fields were removed or restricted.
 - Artist details request only the artist metadata. Play all starts the artist context; individual songs remain available through Search. Do not probe the removed top-tracks endpoint.
@@ -234,6 +241,8 @@ Privacy requirements:
 | `cp_last_played` | Local resume metadata |
 | `cp_search_history` | Recent local searches |
 | `cp_saved_v1` | Versioned Listen Later collection |
+| `cp_start_web_v1` | Optional web-only startup for this browser |
+| `cp_web_firefox_v1` | Optional Firefox handoff on iOS outside Firefox |
 | `cp_diag_v2` | Versioned, redacted diagnostic log with session-local correlation fields |
 
 Treat OAuth values as sensitive. SDK device IDs must remain session-only. Signing out clears auth; clearing preferences or Listen Later should be a separate explicit action.
@@ -273,7 +282,7 @@ The document root owns vertical page scrolling. Keep horizontal clipping and ove
 
 ## Deployment verification
 
-1. Edit repository files and bump `CACHE_VERSION` for shell changes.
+1. Edit repository files and bump `CACHE_VERSION` for shell changes. Keep the versioned stylesheet URL identical in index.html and the worker allowlist.
 2. Test through HTTP/HTTPS, not a `file:` URL.
 3. Inspect the diff, commit, and push `main`.
 4. Wait for a successful Pages build, then hard-refresh desktop.
@@ -314,3 +323,4 @@ A generic iOS wrapper around this web player has no demonstrated guarantee again
 16. **v3.8.2** - restores native wheel scrolling in Edge by removing the body scroll-chain trap. Keeps iPhone safe-area spacing, touch controls, bottom navigation, and all playback JavaScript unchanged.
 17. **v4.0** - separates and substantially revises the responsive UI, adds a cross-view mini-player and safe Listen Later file portability, defers optional Spotify-library requests, improves keyboard/modal/search behavior, documents the user-confirmed Safari shortcut direction, removes time-based/hidden-only SDK retirement, keeps pause free of activation/transfer, and discards stale recovery snapshots once real continued playback is confirmed. Physical iPhone background behavior remains a separate verification requirement.
 18. **v4.0.6** - offers an explicit Reload player fallback after completed local start recovery still returns `404`, preserves the exact playback selection and queue/position in a validated one-shot per-tab handoff, and requires a fresh Play tap after reload. No automatic reload or startup autoplay is introduced; the cause of the observed same-page recovery failure remains unproven.
+19. **v4.1.0** - adds the web-only entry, iOS Firefox links, local link saving, connected browsing with paging, album and list continuation and queue refresh fixes.

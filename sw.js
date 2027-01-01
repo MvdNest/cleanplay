@@ -4,7 +4,7 @@
 // before the previous one is removed, so an update never destroys the last
 // known-good offline shell.
 const CACHE_PREFIX = 'cleanplay-shell-';
-const CACHE_VERSION = '2026-09-23-1';
+const CACHE_VERSION = '4.1.0';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
 // registration.scope makes every URL work both at a custom domain and under
@@ -15,7 +15,7 @@ const APP_SHELL = [
   new URL('./', SCOPE_URL).href,
   INDEX_URL,
   new URL('manifest.webmanifest', SCOPE_URL).href,
-  new URL('app.css', SCOPE_URL).href,
+  new URL('app.css?v=4.1.0', SCOPE_URL).href,
   new URL('library-backup.js', SCOPE_URL).href,
   new URL('icons/icon.svg', SCOPE_URL).href,
   new URL('icons/icon-180.png', SCOPE_URL).href,
@@ -131,7 +131,7 @@ self.addEventListener('fetch', (event) => {
 
   // Exact allowlist: other same-origin files and dynamic requests stay on the
   // network and can never be accidentally added to this cache.
-  if (!url.search && APP_SHELL_SET.has(url.href)) {
+  if (APP_SHELL_SET.has(url.href)) {
     event.respondWith(cacheFirstShell(request));
   }
 });

@@ -24,8 +24,9 @@ test('global function declarations are unique', () => {
 
 test('one Spotify SDK loader owns the script', () => {
   const sdkSources = html.match(/https:\/\/sdk\.scdn\.co\/spotify-player\.js/g) || [];
-  assert.equal(sdkSources.length, 2, 'one executable src plus one retry assignment is expected');
-  assert.equal((html.match(/id="cleanplay-spotify-sdk"/g) || []).length, 1);
+  assert.equal(sdkSources.length, 1, 'only the connected-session loader can request the SDK');
+  assert.doesNotMatch(html, /<script[^>]*src="https:\/\/sdk\.scdn\.co/);
+  assert.equal((html.match(/script\.id='cleanplay-spotify-sdk'/g) || []).length, 1);
   assert.doesNotMatch(html, /querySelector\(['"]script\[data-cleanplay-sdk\]/);
 });
 
@@ -76,7 +77,8 @@ test('the document owns page scrolling without a body scroll-chain trap', () => 
 });
 
 test('redesign assets are included in the offline shell', () => {
-  for (const asset of ['app.css', 'library-backup.js']) {
+  const metadata = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  for (const asset of ['app.css?v=' + metadata.version, 'library-backup.js']) {
     assert.ok(html.includes('./' + asset));
     assert.ok(serviceWorker.includes("new URL('" + asset + "', SCOPE_URL)"));
   }

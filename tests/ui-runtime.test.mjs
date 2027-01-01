@@ -42,9 +42,10 @@ test('showApp starts normal recovery without needing the removed PWA banner', ()
   assert.equal(elements['settings-account'].textContent, 'Listener - premium');
   assert.deepEqual(calls, ['active', 'controls', 'saved', 'sleep', 'progress', 'media', 'resume:manual']);
 });
+const musicHelpers = ['renderMusicPage', 'startMusicPage', 'loadMoreMusic'];
 function searchRuntime() {
   const state = { searchFilter: 'track' }, input = { value: 'first' }, results = { innerHTML: '' }, requests = [];
-  const context = runtime(['doSearch'], {
+  const context = runtime(['doSearch', 'spotifyDestination', 'spotifyResource', ...musicHelpers], {
     state, document: { getElementById: id => id === 'search-input' ? input : results },
     saveSearchTerm() {}, api(path) { const pending = deferred(); requests.push({ path, ...pending }); return pending.promise; },
     renderTrackItem: item => `track:${item.name}`, renderAlbumItem: item => `album:${item.name}`,
@@ -102,7 +103,7 @@ test('opening a detail from detail preserves the original Back destination', asy
   const state = { prevView: 'search' }, visits = [];
   const context = runtime(['openDetail', 'closeDetail'], {
     state, document: { querySelector: () => ({ id: 'view-detail' }), getElementById: () => ({}) },
-    switchView: view => visits.push(view), updateDetailSaveBtn() {}, loadAlbumDetail: async () => {}
+    switchView: view => visits.push(view), window: { scrollTo() {} }, updateDetailSaveBtn() {}, loadAlbumDetail: async () => {}
   });
   await context.openDetail('album', 'A', 'Album', 'spotify:album:A');
   context.closeDetail();
@@ -226,14 +227,14 @@ test('Listen Later is local-first and does not request Spotify data until expand
 
 test('simultaneous remote library opens share one fetch and tolerate unavailable tracks', async () => {
   const requests = [], host = { innerHTML: '' };
-  const context = runtime(['loadSpotifyLibrary'], {
+  const context = runtime(['loadSpotifyLibrary', ...musicHelpers], {
     state: {}, _likedUris: [], document: { getElementById: () => host },
     api(path) { const pending = deferred(); requests.push({ path, ...pending }); return pending.promise; },
     renderTrackItem: track => `track:${track.name}`, renderPlaylistItem: playlist => `playlist:${playlist.name}`
   });
   const first = context.loadSpotifyLibrary(), second = context.loadSpotifyLibrary();
   assert.equal(requests.length, 3);
-  requests[0].resolve({ items: [null, { track: null }, { track: { name: 'Recent' } }] });
+  requests[0].resolve({ items: [null, { track: null }, { track: { name: 'Recent', uri: 'spotify:track:R' } }] });
   requests[1].resolve({ items: [{ track: null }, { track: { name: 'Liked', uri: 'spotify:track:A' } }] });
   requests[2].resolve({ items: [] });
   await Promise.all([first, second]);
@@ -399,4 +400,240 @@ test('main and mini controls agree with local readiness without hiding a healthy
   context.updateControls();
   assert.equal(element('btn-play').attributes['aria-label'], 'Play');
   assert.equal(element('mini-play').attributes['aria-label'], 'Play');
+});
+
+function musicButton() {
+  return {
+    isConnected: true, rows: '',
+    insertAdjacentHTML(where, rows) { assert.equal(where, 'beforebegin'); this.rows += rows; },
+    remove() { this.isConnected = false; }
+  };
+}
+
+test('more results use the captured filters and the next offset, share taps, and permit retries', async () => {
+  const { context, input, results, requests } = searchRuntime();
+  input.value = 'a & b';
+  const first = context.doSearch();
+  requests[0].resolve({ tracks: { items: [{ name: 'First' }, null], limit: 10, next: 'https://external.invalid/' } });
+  await first;
+  assert.match(results.innerHTML, /track:First.*More results/);
+  assert.equal(requests.length, 1);
+  const button = musicButton();
+  const pending = context.loadMoreMusic('search', button);
+  await context.loadMoreMusic('search', button);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].path, '/search?q=a%20%26%20b&type=track&market=from_token&limit=10&offset=10');
+  requests[1].resolve(null);
+  await pending;
+  assert.equal(button.disabled, false);
+  assert.equal(button.rows, '');
+  const retry = context.loadMoreMusic('search', button);
+  assert.equal(requests[2].path, requests[1].path);
+  requests[2].resolve({ tracks: { items: [{ name: 'Last' }], next: null } });
+  await retry;
+  assert.equal(button.rows, 'track:Last');
+  assert.equal(button.isConnected, false);
+});
+
+test('stale follow-up search pages do not append, and offset + limit stays within 1,000', async () => {
+  const { context, state, input, results, requests } = searchRuntime();
+  const search = context.doSearch();
+  requests[0].resolve({ tracks: { items: [{ name: 'First' }], limit: 10, total: 31 } });
+  await search;
+  const button = musicButton();
+  const more = context.loadMoreMusic('search', button);
+  input.value = 'different';
+  const replacement = context.doSearch();
+  requests[2].resolve({ tracks: { items: [{ name: 'New' }], limit: 10, total: 1500 } });
+  requests[1].resolve({ tracks: { items: [{ name: 'Old' }] } });
+  await Promise.all([more, replacement]);
+  assert.equal(button.rows, '');
+  assert.match(results.innerHTML, /track:New/);
+  const page = state.musicPages.search;
+  page.offset = 990;
+  context.renderMusicPage(page, { items: [{ name: 'Final' }], limit: 10, next: 'more' });
+  assert.equal(page.next, null);
+});
+
+test('detail pages preserve context, real track numbers, total, and the selection after Back', async () => {
+  for (const type of ['album', 'playlist']) {
+    const detail = { type, tracks: [] }, state = { detail }, elements = {}, paths = [];
+    const uri = 'spotify:' + type + ':A';
+    const row = type === 'album' ? { uri: 'spotify:track:A' } : { item: { uri: 'spotify:track:A' } };
+    const next = deferred();
+    const context = runtime(['loadAlbumDetail', 'loadPlaylistDetail', ...musicHelpers], {
+      state, document: { getElementById: id => elements[id] ||= {} }, updateDetailSaveBtn() {},
+      renderTrackItem: (track, index, contextUri) => [track.uri, index + 1, contextUri].join('|'),
+      api(path) {
+        paths.push(path);
+        if (path.includes('offset=')) return next.promise;
+        if (path.includes('limit=')) return { items: [null, row], next: 'more', limit: 50, total: 80 };
+        return { name: 'Selection', uri, total_tracks: 80 };
+      }
+    });
+    if (type === 'album') await context.loadAlbumDetail('A');
+    else await context.loadPlaylistDetail('A');
+    assert.match(elements['detail-subtitle'].textContent, /80 tracks/);
+    assert.ok(elements['detail-list'].innerHTML.includes('spotify:track:A|2|' + uri));
+    assert.equal(paths.length, 2);
+    const button = musicButton();
+    const more = context.loadMoreMusic('detail', button);
+    assert.equal(paths[2], paths[1] + '&offset=50');
+    if (type === 'playlist') state.detail = null;
+    next.resolve({ items: [row], next: null });
+    await more;
+    assert.equal(button.rows, type === 'album' ? 'spotify:track:A|51|' + uri : '');
+    assert.equal(detail.tracks.length, type === 'album' ? 2 : 1);
+  }
+});
+
+test('artist song search selects the track filter only when requested', async () => {
+  const state = { detail: { type: 'artist', name: 'New Artist' }, searchFilter: 'album' };
+  const input = {}, calls = [];
+  const context = runtime(['searchArtistSongs', 'setSearchFilter'], {
+    state, document: { getElementById: () => input, querySelectorAll: () => [] },
+    switchView: name => calls.push(name), doSearch: () => calls.push(state.searchFilter, input.value)
+  });
+  await context.searchArtistSongs();
+  assert.deepEqual(calls, ['search', 'track', 'artist:"New Artist"']);
+});
+
+test('Spotify library pages use a before cursor for history, offsets for likes and playlists, and retain rows on Back', async () => {
+  const state = {}, host = { innerHTML: '' }, requests = [];
+  const track = { name: 'Test', uri: 'spotify:track:A' };
+  const context = runtime(['loadSpotifyLibrary', ...musicHelpers], {
+    state, _likedUris: [], document: { getElementById: () => host },
+    renderTrackItem: (row, index) => row.name + index, renderPlaylistItem: (row, index) => row.name + index,
+    api(path) {
+      requests.push(path);
+      if (path.includes('before=')) return { items: [{ track }], next: null };
+      if (path.includes('offset=')) return { items: [{ track, name: 'Mix' }], next: null };
+      if (path.includes('recently-played')) return { items: [{ track }], next: 'more', cursors: { before: '123456' } };
+      if (path.includes('playlists')) return { items: [{ name: 'Mix' }], limit: 20, total: 34 };
+      return { items: [{ track }], limit: 50, total: 51 };
+    }
+  });
+  await context.loadSpotifyLibrary();
+  assert.equal(requests.length, 3);
+  const buttons = [musicButton(), musicButton(), musicButton()];
+  await Promise.all(['recent','liked','playlists'].map((key, i) => context.loadMoreMusic(key, buttons[i])));
+  await context.loadSpotifyLibrary(true);
+  assert.deepEqual(requests.slice(3), [
+    '/me/player/recently-played?limit=10&before=123456',
+    '/me/tracks?limit=50&offset=50',
+    '/me/playlists?limit=20&offset=20'
+  ]);
+  assert.deepEqual(buttons.map(button => button.rows), ['Test1', 'Test50', 'Mix20']);
+  assert.equal(context._likedUris.length, 2);
+});
+
+test('Now Playing counts positions in the full playlist including unavailable entries', async () => {
+  const elements = {};
+  const context = runtime(['updateContextLine'], {
+    state: {}, contextNameCache: new Map(), updateContextSaveBtn() {},
+    document: { getElementById: id => elements[id] ||= { style: {} } },
+    api: path => path.includes('/items') ?
+      { total: 122, items: [null, { item: { uri: 'spotify:track:A' } }] } : { name: 'Test' }
+  });
+  await context.updateContextLine({ type: 'playlist', uri: 'spotify:playlist:ABC' }, { uri: 'spotify:track:A' });
+  assert.equal(elements['np-context-pos'].textContent, '· track 2 of 122');
+});
+
+test('web-only launches bypass the connected session without swallowing OAuth or explicit player reloads', () => {
+  let preferred = '0', reload = null;
+  const ctx = runtime(['isWebOnlyLaunch'], {
+    URLSearchParams,
+    localStorage: {getItem(key) { assert.equal(key, 'cp_start_web_v1'); return preferred; }},
+    sessionStorage: { getItem: () => reload }
+  });
+  assert.equal(ctx.isWebOnlyLaunch(''), false);
+  assert.equal(ctx.isWebOnlyLaunch('?web'), true);
+  preferred = '1';
+  assert.equal(ctx.isWebOnlyLaunch(''), true);
+  for (const query of ['?code=abc&state=123', '?web&error=access_denied', '?player']) {
+    assert.equal(ctx.isWebOnlyLaunch(query), false);
+  }
+  reload = JSON.stringify({version:1,createdAt:Date.now()});
+  assert.equal(ctx.isWebOnlyLaunch(''), false);
+  assert.equal(ctx.isWebOnlyLaunch('?web'), true);
+  reload = JSON.stringify({version:1,createdAt:Date.now()-610000});
+  assert.equal(ctx.isWebOnlyLaunch(''), true);
+});
+
+test('Spotify Web accepts canonical music links and strips sharing data and fragments', () => {
+  const ctx = runtime(['spotifyResource', 'spotifyDestination'], {});
+  for (const type of ['track','playlist','album','artist','episode','show','chapter','audiobook']) {
+    const uri = 'spotify:' + type + ':A9b';
+    const url = 'https://open.spotify.com/' + type + '/A9b';
+    assert.deepEqual({...ctx.spotifyResource(uri)}, {uri,type,url});
+    const input = url.replace('.com/', '.com/intl-en/') + '/?si=removed#ignored';
+    assert.equal(ctx.spotifyDestination(input), url);
+  }
+  for (const bad of [null, {}, 'spotify:user:A', 'spotify:track:a:b', 'spotify:album:../settings',
+    'https://open.spotify.com.attacker.invalid/track/A', 'https://open.spotify.com@attacker.invalid/track/A',
+    'https://open.spotify.com:443/track/A', 'https://open.spotify.com/track/%2F', 'https://open.spotify.com/track/A/extra']) {
+    assert.equal(ctx.spotifyResource(bad), null);
+  }
+});
+
+test('web searches stay on Spotify, preserve special characters and reject pasted callbacks', () => {
+  const ctx = runtime(['spotifyResource','spotifyDestination','webHref'], {});
+  const input = 'Folk & jazz / café? #1';
+  const url = 'https://open.spotify.com/search/' + encodeURIComponent(input);
+  assert.equal(ctx.spotifyDestination(input), url);
+  assert.equal(ctx.spotifyDestination(''), 'https://open.spotify.com/search');
+  assert.equal(ctx.webHref(url, false), url);
+  assert.equal(ctx.webHref(url, true), 'firefox://open-url?url=' + encodeURIComponent(url));
+  for (const value of ['https://example.org/?code=abc', '//example.org/', 'https://spotify.link/redirect',
+    'spotify:unrecognised:A', 'access_token=abc', 'x?code_verifier=abc', '..', 'x'.repeat(501)]) {
+    assert.equal(ctx.spotifyDestination(value), null);
+  }
+});
+
+test('the Firefox preference is opt-in on iOS and never self-launches in Firefox', () => {
+  for (const [ios, userAgent, pref, expected] of [[true,'Safari','1',true], [true,'FxiOS/150','1',false],
+    [true,'Safari','0',false], [false,'Firefox','1',false]]) {
+    const state = {}, elements = {};
+    const ctx = runtime(['setupWebHub','configureWebLink','webHref'], {
+      state, usesIosPlaybackLifecycle: () => ios, navigator:{userAgent},
+      localStorage:{getItem: () => pref}, document:{getElementById:id => elements[id] ||= {}},
+      renderWebLibrary() {}, setWebSelection() {}
+    });
+    ctx.setupWebHub();
+    assert.equal(state.useFirefox, expected);
+    const link = {};
+    ctx.configureWebLink(link,'https://open.spotify.com/');
+    assert.equal(link.rel,'noopener noreferrer');
+    assert.equal(link.href.startsWith('firefox:'), expected);
+    assert.equal(link.target,expected?'_self':'_blank');
+  }
+});
+
+test('saving a pasted Spotify link strips tracking and cannot toggle off an existing item', () => {
+  const saved = [], input = {value:'https://open.spotify.com/album/ABC?si=tracking'}, name = {value:'Weekend'};
+  const ctx = runtime(['saveWebLink','spotifyResource'], {
+    document:{getElementById:id => id==='link-url'?input:id==='link-name'?name:{}},
+    isSaved: (type,uri) => saved.some(item=>item.uri===uri),
+    toggleSavedItem(item) { saved.push({...item}); return true; },
+    toggleLinkForm() {}, renderWebLibrary() {}, toast() {}
+  });
+  assert.equal(ctx.saveWebLink(),false);
+  input.value='spotify:album:ABC'; name.value='Another name';
+  assert.equal(ctx.saveWebLink(),false);
+  assert.deepEqual(saved,[{uri:'spotify:album:ABC',type:'album',name:'Weekend'}]);
+});
+
+test('pasted links in connected Search do not leak to Spotify query or local search history', async () => {
+  const {context, input, requests} = searchRuntime();
+  const calls = [];
+  context.openDetail = (...args) => calls.push(args);
+  context.showOnWeb = item => calls.push(item.url);
+  context.saveSearchTerm = () => assert.fail('link stored in history');
+  for (const value of ['https://open.spotify.com/playlist/List?si=removed', 'spotify:track:T',
+    'https://example.org/?code=abc']) {
+    input.value=value;
+    await context.doSearch();
+  }
+  assert.deepEqual(calls,[['playlist','List','playlist','spotify:playlist:List'],'https://open.spotify.com/track/T']);
+  assert.equal(requests.length,0);
 });
