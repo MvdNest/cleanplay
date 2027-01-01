@@ -120,8 +120,9 @@ svg{display:block;width:20px;height:20px;fill:currentColor;flex-shrink:0}
 .ctx-pos{margin-left:6px}
 .ctx-save-btn{display:none;vertical-align:middle;min-height:44px;min-width:44px;align-items:center;justify-content:center;border:0;background:none;color:var(--muted)}
 .ctx-save-btn.show{display:inline-flex}
-.ctx-save-btn.liked{color:var(--rose)}
-.ctx-save-btn svg{width:18px;height:18px}
+.ctx-save-btn.liked{color:var(--accent)}
+:is(.ctx-save-btn,.collection-save) .save-mark::before{content:'+'}
+:is(.ctx-save-btn,.collection-save).liked .save-mark::before{content:'✓'}
 .np-idle p{margin:14px 0 20px;color:var(--muted);font-size:15px}
 .resume-card{display:block;width:100%;padding:18px;margin-top:18px;border:1px solid var(--border);border-radius:16px;background:var(--surface);text-align:left;color:var(--text);overflow-wrap:anywhere}
 .resume-label,.resume-hint{display:block;color:var(--accent);font-size:14px}
@@ -198,7 +199,15 @@ body:has(.app.active .mini-player:not([hidden])) .toast{bottom:108px}
 .icon-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:10px;border:0;border-radius:9px;background:none;color:var(--muted);font-size:17px}
 .icon-btn svg{width:21px;height:21px}
 .icon-btn:hover{background:var(--surface-2);color:var(--text)}
-.icon-btn.saved,.heart-btn.liked{color:var(--accent)}
+.icon-btn.saved,.collection-save.liked{color:var(--accent)}
+.spotify-like svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linejoin:round}
+.spotify-like[aria-pressed="true"]{color:var(--rose)}
+.spotify-like[aria-pressed="true"] svg{fill:currentColor}
+.save-btn.spotify-like[aria-pressed="true"]{border-color:color-mix(in srgb,var(--rose) 36%,transparent);background:color-mix(in srgb,var(--rose) 8%,transparent)}
+.spotify-like[aria-busy="true"]{opacity:.55;cursor:progress}
+#modal-likes .modal-content{padding:18px 22px 22px}
+#likes-help{font-size:15px;line-height:1.6;color:var(--text-soft)}
+.likes-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:20px}
 .item-remove:hover{color:var(--danger)}
 .queue-badge{margin-left:8px;border-radius:4px;padding:2px 5px;color:var(--accent);background:var(--accent-soft);font:9px var(--mono)}
 .list-section{padding:22px 0 8px}

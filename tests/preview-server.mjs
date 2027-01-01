@@ -11,7 +11,15 @@ const demoDevice={id:'preview-device',name:'This browser',type:'Computer',volume
 loadSpotifySdk=async()=>true;registerServiceWorker=()=>{};setupMediaSession=()=>{};
 resumeSession=async()=>true;startPolling=()=>{};startProgressTick=()=>{};
 function demoPaint(){Object.assign(state,{currentTrack:sampleTracks[demoIndex],currentTrackUri:sampleTracks[demoIndex].uri,currentTrackId:sampleTracks[demoIndex].id,isPlaying:demoPlaying,localProgress:67000,localDuration:sampleTracks[demoIndex].duration_ms});updateNowPlaying({item:state.currentTrack,device:demoDevice});updateControls();}
+const demoLikes=new Set(sampleTracks.slice(1).map(track=>track.uri));
 api=async(path,method,body)=>{
+ if(path.startsWith('/me/library')){
+   const uris=new URLSearchParams(path.split('?')[1]).get('uris').split(',');
+   if(method==='GET')return uris.map(uri=>demoLikes.has(uri));
+   if(method==='PUT')demoLikes.add(uris[0]);
+   if(method==='DELETE')demoLikes.delete(uris[0]);
+   return {};
+ }
  if(method==='PUT'||method==='POST'){
   if(path.includes('/pause'))demoPlaying=false;
   else if(path.includes('/next')){
@@ -40,7 +48,7 @@ api=async(path,method,body)=>{
  }
  if(path.startsWith('/tracks/'))return sampleTracks.find(t=>t.id===path.slice(8))||null;
  if(path.includes('/recently-played'))return {items:[{track:sampleTracks[0]}]};
- if(path.startsWith('/me/tracks?'))return {items:sampleTracks.slice(1).map(track=>({track}))};
+ if(path.startsWith('/me/tracks?'))return {items:sampleTracks.filter(track=>demoLikes.has(track.uri)).map(track=>({track}))};
  if(path.startsWith('/me/playlists?'))return {items:[{id:'List1',uri:'spotify:playlist:List1',name:'Evening mix',owner:{display_name:'Preview'},items:{total:sampleTracks.length}}]};
  if(path.includes('/playlists/List1/'))return {items:sampleTracks.map(track=>({item:track,track})),total:sampleTracks.length};
  if(path.includes('/playlists/List1'))return {name:'Evening mix',owner:{display_name:'Preview'},items:{total:sampleTracks.length}};
@@ -53,13 +61,13 @@ api=async(path,method,body)=>{
  return {items:[]};
 };
 decideNextScreen=async()=>{
- Object.assign(state,{accessToken:'preview-only',user:{display_name:'Preview account'},preferredTarget:{kind:'remote'},activeDeviceId:demoDevice.id,activeDeviceName:demoDevice.name});
+ Object.assign(state,{accessToken:'preview-only',authScopes:SCOPES,user:{display_name:'Preview account'},preferredTarget:{kind:'remote'},activeDeviceId:demoDevice.id,activeDeviceName:demoDevice.name});
  document.getElementById('setup').style.display='none';document.getElementById('app').classList.add('active');
  setConnectionHealth('online','Connected','Local UI preview — no Spotify requests.');demoPaint();switchView('now-playing');
  document.getElementById('settings-account').textContent='Local preview';
 };
 `;
-const assets = new Map([['/app.css','app.css'],['/fonts/manrope-latin.woff2','fonts/manrope-latin.woff2'],['/library-backup.js','library-backup.js'],['/visuals.js','visuals.js'],['/manifest.webmanifest','manifest.webmanifest']]);
+const assets = new Map([['/app.css','app.css'],['/fonts/manrope-latin.woff2','fonts/manrope-latin.woff2'],['/library-backup.js','library-backup.js'],['/likes.js','likes.js'],['/visuals.js','visuals.js'],['/manifest.webmanifest','manifest.webmanifest']]);
 http.createServer((request,response)=>{
  const path=new URL(request.url,'http://127.0.0.1').pathname;
  response.setHeader('Cache-Control','no-store');

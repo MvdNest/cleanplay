@@ -78,7 +78,7 @@ test('the document owns page scrolling without a body scroll-chain trap', () => 
 
 test('redesign assets are included in the offline shell', () => {
   const metadata = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  for (const asset of ['app.css?v=' + metadata.version, 'visuals.js?v=' + metadata.version, 'library-backup.js', 'fonts/manrope-latin.woff2']) {
+  for (const asset of ['app.css?v=' + metadata.version, 'likes.js?v=' + metadata.version, 'visuals.js?v=' + metadata.version, 'library-backup.js', 'fonts/manrope-latin.woff2']) {
     assert.ok(html.includes('./' + asset));
     assert.ok(serviceWorker.includes("new URL('" + asset + "', SCOPE_URL)"));
   }

@@ -4,7 +4,7 @@
 // before the previous one is removed, so an update never destroys the last
 // known-good offline shell.
 const CACHE_PREFIX = 'cleanplay-shell-';
-const CACHE_VERSION = '4.7.0';
+const CACHE_VERSION = '4.8.0';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
 // registration.scope makes every URL work both at a custom domain and under
@@ -15,9 +15,10 @@ const APP_SHELL = [
   new URL('./', SCOPE_URL).href,
   INDEX_URL,
   new URL('manifest.webmanifest', SCOPE_URL).href,
-  new URL('app.css?v=4.7.0', SCOPE_URL).href,
+  new URL('app.css?v=4.8.0', SCOPE_URL).href,
   new URL('fonts/manrope-latin.woff2', SCOPE_URL).href,
-  new URL('visuals.js?v=4.7.0', SCOPE_URL).href,
+  new URL('likes.js?v=4.8.0', SCOPE_URL).href,
+  new URL('visuals.js?v=4.8.0', SCOPE_URL).href,
   new URL('library-backup.js', SCOPE_URL).href,
   new URL('icons/icon.svg', SCOPE_URL).href,
   new URL('icons/icon-180.png', SCOPE_URL).href,

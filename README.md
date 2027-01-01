@@ -11,6 +11,14 @@
 
 Starting with v4.5.0, every CleanPlay bookmark opens the same player. Old startup preferences are ignored. You can keep your existing sign-in and Listen Later list.
 
+## Like a song on Spotify
+
+Tap **♡ Like** on **Listen** or the heart beside a track. A filled pink heart means Spotify confirmed the song is in **Liked Songs**. Tap the filled heart to remove it. You can check the list in **Library**.
+
+If your existing sign-in has read-only access, tap **Allow on Spotify** and approve the request. Reconnecting may pause playback. CleanPlay reopens the selected song when you return in the same tab and account. Tap the heart again to confirm. Choosing **Not now** keeps your existing session.
+
+The **+ Listen later** button saves to **Saved** in this browser. You can use either button or both for the same track.
+
 ## Visuals
 
 Choose **Visuals** on Listen or on the connection screen. You can [try Visuals](https://mvdnest.github.io/cleanplay/?visuals) without signing in. Choose **Aurora** for flowing ribbons, **Orbit** for a ring of light or **Pulse** for animated columns.
@@ -37,7 +45,7 @@ Your manual queue takes precedence over automatic suggestions. Choosing a track 
 - Search, Now Playing, queue, opt-in lyrics, device selection, and a sleep timer
 - Persistent mini-player when browsing away from Now Playing
 - Local, text-only **Listen Later** for tracks, albums, artists, and playlists, with JSON export/import between browsers
-- Spotify library content loads on demand in the **Library** tab
+- Spotify hearts for individual tracks, with full lists loaded on demand in **Library**
 - Responsive desktop sidebar and iPhone bottom navigation, modest icons, accessible controls, and native scrolling
 - Optional Safari shortcut help in Settings, plus a standalone PWA and an offline app shell; no automatic PWA warning above the player
 - Wake/reconnect handling for expired access tokens and short-lived Spotify SDK device IDs
@@ -97,6 +105,7 @@ CleanPlay itself never renders Spotify artwork. Brand icons used to install the 
 
 - `index.html` - application markup and client-side playback/UI logic
 - `app.css` - responsive interface styles
+- `likes.js` - Spotify Liked Songs status, permission prompts and verified track updates
 - `library-backup.js` - pure, bounded text-only Listen Later export/import helpers
 - `manifest.webmanifest` - install metadata and icon declarations
 - `sw.js` - tightly scoped app-shell caching
@@ -109,7 +118,7 @@ There is no build step. GitHub Pages serves the repository as static files.
 
 ## Current platform notes
 
-Spotify changed Development Mode APIs in 2026. New generic library endpoints (`/me/library`) replace the old content-specific save/follow writes, and playlist item endpoints use `/items` instead of `/tracks`. CleanPlay does not write to the Spotify library; its Listen Later feature remains local. See [PROJECT.md](PROJECT.md) for compatibility details and official migration links.
+CleanPlay reads the status of visible tracks with `user-library-read` and requests `user-library-modify` to add or remove a single track through `/me/library`. Listen Later stays local. See [PROJECT.md](PROJECT.md) for compatibility details and official migration links.
 
 Spotify access tokens last about one hour. Refresh tokens now expire six months after the original authorization, including existing apps from July 20, 2026. CleanPlay retries temporary refresh failures without destroying the local session, but an `invalid_grant` response requires signing in again.
 

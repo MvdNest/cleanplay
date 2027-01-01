@@ -2,7 +2,7 @@
 
 > Personal Spotify control with optional light animations. The app never renders album art or artist imagery.
 
-This document describes the v4.7.0 architecture and the constraints future changes must preserve.
+This document describes the v4.8.0 architecture and the constraints future changes must preserve.
 
 ## Deployment
 
@@ -65,6 +65,7 @@ The entry points are Listen, setup and the optional query flag `?visuals`. Keep 
 index.html             App markup and client-side playback/UI JavaScript
 app.css                Responsive presentation and interaction styles
 visuals.js             Independent canvas scenes, interaction and motion lifecycle
+likes.js               Spotify track status, explicit heart actions and permission handling
 library-backup.js      Pure, bounded text-only Listen Later portability helpers
 manifest.webmanifest   PWA identity, display mode, theme, and icons
 sw.js                  Versioned app-shell service worker
@@ -92,7 +93,7 @@ References:
 
 The service worker provides an offline **shell**, not offline Spotify:
 
-- Install precaches only the exact same-origin shell allowlist: root/index, `app.css`, `visuals.js`, `library-backup.js`, manifest, local Manrope font, and CleanPlay icons.
+- Install precaches the same-origin shell, including root/index, `app.css`, `visuals.js`, `likes.js`, `library-backup.js`, manifest, local Manrope font, and CleanPlay icons.
 - Navigations are network-first and fall back to canonical cached `index.html`.
 - Listed static shell assets are cache-first.
 - Cross-origin Spotify/SDK/LRCLIB traffic is never intercepted or cached.
@@ -182,7 +183,9 @@ The claim that Development Mode cannot save albums or tracks is stale. URI-based
 
 Appropriate modification scopes still apply. Read endpoints such as `GET /me/tracks` and `GET /me/albums` remain available.
 
-CleanPlay **does not call the generic writes**. Listen Later is local under `cp_saved_v1`. `/me/library` is a possible future opt-in path for Spotify-library sync, with different privacy and scope implications.
+CleanPlay uses the heart for one Spotify track at a time. It [checks saved status](https://developer.spotify.com/personal/documentation/web-api/reference/check-library-contains) for visible tracks in batches of up to 40 using `user-library-read`. The status cache is in memory and clears on sign-out. Only an explicit heart action may [save](https://developer.spotify.com/personal/documentation/web-api/reference/save-library-items) or [remove](https://developer.spotify.com/personal/documentation/web-api/reference/remove-library-items) the selected track with `user-library-modify`. The desired state comes from the displayed heart. Check immediately before writing and verify the result afterwards. Reconcile uncertain results with a read and avoid blindly repeating the write.
+
+Older sign-ins continue to play without the modification scope. Prompt for consent only when the user presses a heart. During this flow `sessionStorage.cp_like_selection` holds the selected URI, account identifier, OAuth state and timestamp. Consume it on return, including failed callbacks. Only reopen the selected track after a successful state and account match within ten minutes. The user confirms the change with a new tap. Listen Later remains independent under `cp_saved_v1`.
 
 ### Playlist and response changes
 
