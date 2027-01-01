@@ -1,8 +1,8 @@
 # CleanPlay - Project Knowledge
 
-> Personal, text-only Spotify control. The app never renders album art or artist imagery.
+> Personal Spotify control with optional light animations. The app never renders album art or artist imagery.
 
-This document describes the v4.5.0 architecture and the constraints future changes must preserve.
+This document describes the v4.6.0 architecture and the constraints future changes must preserve.
 
 ## Deployment
 
@@ -17,7 +17,7 @@ Allow roughly 60-120 seconds after a push for Pages to rebuild. A service worker
 
 ## Product direction
 
-CleanPlay has one text-only interface. Music browsing and playback controls stay in the app. Legacy startup parameters and browser launch preferences are ignored. Spotify still handles sign-in, and the player uses Spotify's Web API and Web Playback SDK. Keep the OAuth redirect URL free of query parameters.
+CleanPlay keeps music listings text-only. Music browsing and playback controls stay in the app. Legacy startup parameters and browser launch preferences are ignored. Spotify still handles sign-in, and the player uses Spotify's Web API and Web Playback SDK. Keep the OAuth redirect URL free of query parameters.
 
 1. **Play here:** use Spotify's Web Playback SDK to make CleanPlay itself the playback device. On iPhone without the Spotify app, ordinary Safari is the currently user-verified route for locked-screen track transitions. Let an active SDK queue continue while iOS keeps it alive, preserve the remaining queue locally, and reuse a healthy player after suspension. Require a fresh user-activated registration only when actual playback/device evidence warrants a replacement.
 2. **Remote:** optionally control a speaker, computer, car, or another Spotify Connect device.
@@ -47,11 +47,18 @@ The actual requirements are one-tap access, dependable playback, a useful saved 
 
 When Spotify's native app or embedded SDK owns audio, iOS controls the lock-screen/Control Center card and may show Spotify-provided album art. The SDK runs in Spotify's cross-origin context, so CleanPlay cannot reliably override that system metadata. This limitation affects iOS system UI, not the CleanPlay interface.
 
+## Visuals
+
+The optional full-screen dialog runs on a local canvas. Its inputs are viewport dimensions, animation time, scene preferences and pointer gestures. Keep its clock independent of every recording, including play/pause, position and song transitions. The separate transport row follows the main controls. No Spotify data or system audio enters the renderer. See [Spotify Developer Policy, section III](https://developer.spotify.com/policy).
+
+The entry points are Listen, setup and the optional query flag `?visuals`. Keep the redirect URI query-free. The browser stores only scene, speed and freeze preferences in `cp_visuals_v1`. Respect reduced motion, suspend rendering in the background and release the canvas when closed.
+
 ## Files and runtime
 
 ```text
 index.html             App markup and client-side playback/UI JavaScript
 app.css                Responsive presentation and interaction styles
+visuals.js             Independent canvas scenes, interaction and motion lifecycle
 library-backup.js      Pure, bounded text-only Listen Later portability helpers
 manifest.webmanifest   PWA identity, display mode, theme, and icons
 sw.js                  Versioned app-shell service worker
@@ -79,7 +86,7 @@ References:
 
 The service worker provides an offline **shell**, not offline Spotify:
 
-- Install precaches only the exact same-origin shell allowlist: root/index, `app.css`, `library-backup.js`, manifest, local Manrope font, and CleanPlay icons.
+- Install precaches only the exact same-origin shell allowlist: root/index, `app.css`, `visuals.js`, `library-backup.js`, manifest, local Manrope font, and CleanPlay icons.
 - Navigations are network-first and fall back to canonical cached `index.html`.
 - Listed static shell assets are cache-first.
 - Cross-origin Spotify/SDK/LRCLIB traffic is never intercepted or cached.
@@ -284,7 +291,7 @@ The document root owns vertical page scrolling. Keep horizontal clipping and ove
 
 ## Deployment verification
 
-1. Edit repository files and bump `CACHE_VERSION` for shell changes. Keep the versioned stylesheet URL identical in index.html and the worker allowlist.
+1. Edit repository files and bump `CACHE_VERSION` for shell changes. Keep the versioned stylesheet and visuals script URLs identical in index.html and the worker allowlist.
 2. Test through HTTP/HTTPS, not a `file:` URL.
 3. Inspect the diff, commit, and push `main`.
 4. Wait for a successful Pages build, then hard-refresh desktop.

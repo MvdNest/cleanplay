@@ -59,7 +59,7 @@ decideNextScreen=async()=>{
  document.getElementById('settings-account').textContent='Local preview';
 };
 `;
-const assets = new Map([['/app.css','app.css'],['/fonts/manrope-latin.woff2','fonts/manrope-latin.woff2'],['/library-backup.js','library-backup.js'],['/manifest.webmanifest','manifest.webmanifest']]);
+const assets = new Map([['/app.css','app.css'],['/fonts/manrope-latin.woff2','fonts/manrope-latin.woff2'],['/library-backup.js','library-backup.js'],['/visuals.js','visuals.js'],['/manifest.webmanifest','manifest.webmanifest']]);
 http.createServer((request,response)=>{
  const path=new URL(request.url,'http://127.0.0.1').pathname;
  response.setHeader('Cache-Control','no-store');

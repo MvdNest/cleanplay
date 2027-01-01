@@ -61,7 +61,7 @@ test('PWA guidance is opt-in under Settings, never an automatic player banner', 
 test('release version agrees between diagnostics, About, and package metadata', () => {
   const metadata = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.ok(html.includes(`const APP_VERSION = '${metadata.version}';`));
-  assert.ok(html.includes(`CleanPlay - v${metadata.version} - text only`));
+  assert.ok(html.includes(`CleanPlay - v${metadata.version} - no album art`));
 });
 
 test('the document owns page scrolling without a body scroll-chain trap', () => {
@@ -78,7 +78,7 @@ test('the document owns page scrolling without a body scroll-chain trap', () => 
 
 test('redesign assets are included in the offline shell', () => {
   const metadata = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  for (const asset of ['app.css?v=' + metadata.version, 'library-backup.js', 'fonts/manrope-latin.woff2']) {
+  for (const asset of ['app.css?v=' + metadata.version, 'visuals.js?v=' + metadata.version, 'library-backup.js', 'fonts/manrope-latin.woff2']) {
     assert.ok(html.includes('./' + asset));
     assert.ok(serviceWorker.includes("new URL('" + asset + "', SCOPE_URL)"));
   }
@@ -102,4 +102,15 @@ test('there is no web player, outbound Spotify link or external browser shortcut
   assert.doesNotMatch(html, /<a\b[^>]*href\s*=\s*["'][^"']*spotify/i);
   assert.match(html, /<button class="tab" data-view="spotify"[^>]*\)">/);
   assert.match(html, /<section [^>]*id="view-spotify"[^>]*>(?:(?!<\/section>)[\s\S])*id="library-list"/);
+});
+
+test('visuals are available both before sign-in and on Listen, without audio, account or network access', () => {
+  assert.equal((html.match(/class="visuals-open"/g)||[]).length,2);
+  assert.match(html, /<dialog id="visuals-dialog"/);
+  for(const scene of ['aurora','orbit','pulse'])assert.match(html,new RegExp('data-scene="'+scene+'"'));
+  const code=readFileSync(new URL('../visuals.js',import.meta.url),'utf8');
+  assert.doesNotThrow(()=>new vm.Script(code));
+  assert.doesNotMatch(code,/\b(?:state|Spotify|fetch|AudioContext|Audio|MediaRecorder|XMLHttpRequest|getUserMedia|MediaStream|api|togglePlay|nextTrack|currentTrack|localProgress|accessToken|postMessage)\b/);
+  assert.match(code,/prefers-reduced-motion/);
+  assert.match(code,/visibilitychange/);
 });

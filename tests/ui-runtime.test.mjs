@@ -585,3 +585,80 @@ test('pasted links in connected Search do not leak to Spotify query or local sea
   assert.deepEqual(calls,[['playlist','List','playlist','spotify:playlist:List']]);
   assert.equal(requests.length,0);
 });
+
+test('the visuals transport reflects actual controls and hides when no song or session remains', () => {
+  const elements={};
+  const document={getElementById(id){return elements[id]??={classList:{contains:()=>true},setAttribute(key,value){this[key]=value;}};}};
+  const state={currentTrackUri:'spotify:track:A',currentTrack:{name:'Song',artists:[{name:'Band'}]},activeView:'now-playing',isPlaying:true};
+  const ctx=runtime(['updateMiniPlayer'],{state,document,playbackControlIsPlaying:()=>state.isPlaying});
+  const field=document.getElementById;
+  field('visuals-dialog').open=true;
+  ctx.updateMiniPlayer();
+  assert.equal(field('mini-player').hidden,true);
+  assert.equal(field('visuals-transport').hidden,false);
+  assert.equal(field('visuals-title').textContent,'Song');
+  assert.equal(field('visuals-artist').textContent,'Band');
+  assert.equal(field('visuals-play')['aria-label'],'Pause');
+  state.isPlaying=false;
+  ctx.updateMiniPlayer();
+  assert.equal(field('visuals-play')['aria-label'],'Play');
+  field('app').classList.contains=()=>false;
+  ctx.updateMiniPlayer();
+  assert.equal(field('visuals-transport').hidden,true);
+  field('app').classList.contains=()=>true;
+  state.currentTrack=null;
+  ctx.updateMiniPlayer();
+  assert.equal(field('visuals-transport').hidden,true);
+});
+
+test('visuals own at most one animation clock and release it on hide, freeze and close', () => {
+  function node(props={}) {
+    const handlers=new Map();
+    return {
+      addEventListener(key,fn){handlers.set(key,fn);}, removeEventListener(key){handlers.delete(key);},
+      fire(key){handlers.get(key)?.({});},setAttribute(){},focus(){},...props
+    };
+  }
+  const gradient={addColorStop(){}};
+  let paints=0,sequence=0;
+  const brush=new Proxy({
+    createLinearGradient:()=>gradient,createRadialGradient:()=>gradient,setTransform(){paints++;}
+  },{get:(target,key)=>target[key]??(()=>{})});
+  const canvas=node({clientWidth:800,clientHeight:600,getContext:()=>brush});
+  const scenes=['aurora','orbit','pulse'].map(scene=>node({dataset:{scene}}));
+  const dialog=node({querySelector:()=>canvas,querySelectorAll:()=>scenes,
+    showModal(){this.open=true;},close(){this.open=false;this.fire('close');}});
+  const frames=new Map(), window=node(), elements={};
+  const document=node({hidden:false,getElementById(id){return elements[id]??=node();}});
+  const context=vm.createContext({window,document,devicePixelRatio:3,
+    localStorage:{getItem(){return '{broken';},setItem(){throw Error('storage disabled');}},
+    matchMedia:()=>node({matches:false}),
+    requestAnimationFrame:fn=>{frames.set(++sequence,fn);return sequence;},
+    cancelAnimationFrame:key=>frames.delete(key)
+  });
+  const code=readFileSync(new URL('../visuals.js',import.meta.url),'utf8');
+  new vm.Script(code).runInContext(context);
+  const open=context.createVisuals(dialog);
+  open();open();
+  assert.equal(frames.size,1);
+  assert.ok(canvas.width*canvas.height<=2000000);
+  for(const button of scenes){
+    const before=paints;
+    button.fire('click');
+    assert.ok(paints>before);
+    assert.equal(frames.size,1);
+  }
+  document.hidden=true;document.fire('visibilitychange');
+  assert.equal(frames.size,0);
+  document.hidden=false;document.fire('visibilitychange');
+  assert.equal(frames.size,1);
+  elements['visuals-motion'].fire('click');
+  window.fire('pageshow');
+  assert.equal(frames.size,0);
+  elements['visuals-motion'].fire('click');
+  assert.equal(frames.size,1);
+  elements['visuals-close'].fire('click');
+  window.fire('pageshow');document.fire('visibilitychange');
+  assert.equal(frames.size,0);
+  assert.equal(canvas.width*canvas.height,1);
+});

@@ -1,6 +1,6 @@
 # CleanPlay
 
-[CleanPlay](https://mvdnest.github.io/cleanplay/) is a text-only Spotify player for iPhone and desktop. Search, browse and play music inside CleanPlay without album covers or artist images.
+[CleanPlay](https://mvdnest.github.io/cleanplay/) is a Spotify player for iPhone and desktop. Search, browse and play music inside CleanPlay without album covers or artist images.
 
 ## Listen inside CleanPlay
 
@@ -10,6 +10,14 @@
 4. Open **Library** for recently played tracks, liked songs and playlists. **Saved** holds your separate Listen Later list in this browser.
 
 Starting with v4.5.0, every CleanPlay bookmark opens the same player. Old startup preferences are ignored. You can keep your existing sign-in and Listen Later list.
+
+## Visuals
+
+Choose **Visuals** on Listen or on the connection screen. You can [try Visuals](https://mvdnest.github.io/cleanplay/?visuals) without signing in. Choose **Aurora** for flowing ribbons, **Orbit** for a ring of light or **Pulse** for animated columns.
+
+Drag to reshape the scene. Tap the canvas to hide or restore the controls. Use **1×** to cycle through speeds, **Freeze** to hold the current frame and **Animate** to resume. The player controls below the scenes still control your music. Close the view with **×** or Escape.
+
+The animations use their own clock, independent of sound, song timing and track changes. They need no microphone or artwork. CleanPlay remembers the scene, speed and motion setting in this browser. With Reduce Motion enabled the view starts still.
 
 ## What plays next
 

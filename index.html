@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="description" content="A text-only Spotify controller. No album art, no images, ever.">
+<meta name="description" content="Play music without album art. Enjoy optional, interactive light animations.">
 <meta name="theme-color" content="#101019">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,12 +11,12 @@
 <meta name="apple-mobile-web-app-title" content="CleanPlay">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
-<title>CleanPlay — text only</title>
+<title>CleanPlay — music without artwork</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 <link rel="preload" href="./fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./app.css?v=4.5.0">
+<link rel="stylesheet" href="./app.css?v=4.6.0">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" width="0" height="0">
@@ -80,6 +80,7 @@
 <div class="setup-wrap" id="setup" style="display:none">
   <header class="setup-header">
     <div class="brand-group"><div class="header-brand"><svg aria-hidden="true" class="brand-mark"><use href="#mark"/></svg>CleanPlay</div></div>
+    <button type="button" class="visuals-open" hidden aria-haspopup="dialog" aria-controls="visuals-dialog"><svg viewBox="0 0 24 24" class="line-icon" aria-hidden="true"><path d="M2 12c3-11 6 11 10 0s7 11 10 0M2 17c3-11 6 11 10 0s7 11 10 0M2 7c3-11 6 11 10 0s7 11 10 0"/></svg>Visuals</button>
   </header>
   <div class="setup-intro">
     <svg aria-hidden="true" class="ribbon"><use href="#ribbon"/></svg>
@@ -187,6 +188,7 @@
         <svg aria-hidden="true" class="ribbon"><use href="#ribbon"/></svg>
         <div class="np-container">
           <h1 class="np-label">Now playing<span class="eq" id="np-eq"><i></i><i></i><i></i></span></h1>
+          <button type="button" class="visuals-open" hidden aria-haspopup="dialog" aria-controls="visuals-dialog"><svg viewBox="0 0 24 24" class="line-icon" aria-hidden="true"><path d="M2 12c3-11 6 11 10 0s7 11 10 0M2 17c3-11 6 11 10 0s7 11 10 0M2 7c3-11 6 11 10 0s7 11 10 0"/></svg>Visuals</button>
           <div id="np-loading" style="text-align:center;padding:40px 0;color:var(--muted);font-family:var(--mono);font-size:12px;letter-spacing:2px;text-transform:uppercase"><span class="spinner"></span>Connecting…</div>
           <div id="np-idle" class="np-idle" style="display:none">
             <h2>Find your next<br>favourite.</h2>
@@ -350,7 +352,7 @@
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.5.0 - text only</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.6.0 - no album art</div></div>
           </div>
         </div>
       </section>
@@ -384,6 +386,30 @@
     </div>
   </div>
 </div>
+<dialog id="visuals-dialog" aria-labelledby="visuals-heading" aria-describedby="visuals-hint">
+  <canvas id="visuals-canvas" aria-hidden="true"></canvas>
+  <div id="visuals-header">
+    <h2 id="visuals-heading"><svg class="brand-mark" aria-hidden="true"><use href="#mark"/></svg>Visuals</h2>
+    <button id="visuals-speed" type="button" aria-label="Motion speed">1×</button>
+    <button id="visuals-motion" type="button">Freeze</button>
+    <button id="visuals-close" type="button" autofocus aria-label="Close visuals"><svg class="line-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
+  </div>
+  <div id="visuals-footer">
+    <p id="visuals-hint">Drag to shape the light · Tap to hide controls</p>
+    <div class="scene-picker" role="group" aria-label="Visual style">
+      <button type="button" data-scene="aurora" aria-pressed="true"><i aria-hidden="true"></i>Aurora</button>
+      <button type="button" data-scene="orbit" aria-pressed="false"><i aria-hidden="true"></i>Orbit</button>
+      <button type="button" data-scene="pulse" aria-pressed="false"><i aria-hidden="true"></i>Pulse</button>
+    </div>
+    <div id="visuals-transport" hidden>
+      <div class="visuals-info"><strong id="visuals-title"></strong><span id="visuals-artist"></span></div>
+      <button type="button" class="ctrl" id="visuals-prev" aria-label="Previous track" onclick="prevTrack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+      <button type="button" class="ctrl primary" id="visuals-play" aria-label="Play" onclick="togglePlay()"><svg id="visuals-play-icon" viewBox="0 0 24 24" aria-hidden="true"></svg></button>
+      <button type="button" class="ctrl" id="visuals-next" aria-label="Next track" onclick="nextTrack()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 14.5 12 6 6v12zM16 6v12h2V6h-2z"/></svg></button>
+    </div>
+  </div>
+  <button id="visuals-reveal" type="button" hidden aria-label="Show controls">Show controls</button>
+</dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <script>
 // Only connected sessions warm the SDK. The loader shares the same download
@@ -395,9 +421,10 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 };
 </script>
 <script src="./library-backup.js"></script>
+<script defer src="./visuals.js?v=4.6.0"></script>
 <script>
 'use strict';
-const APP_VERSION = '4.5.0';
+const APP_VERSION = '4.6.0';
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
 // user-read-private. CleanPlay requests that compatibility scope but never accesses,
@@ -1221,13 +1248,21 @@ function switchView(name){
 
 function updateMiniPlayer(){
   const player=document.getElementById('mini-player');if(!player)return;
-  player.hidden=!state.currentTrack||!state.currentTrackUri||!document.getElementById('app')?.classList.contains('active')||!state.activeView||state.activeView==='now-playing';
-  if(player.hidden)return;
-  document.getElementById('mini-title').textContent=state.currentTrack.name||'Now playing';
-  document.getElementById('mini-artist').textContent=(state.currentTrack.artists||[]).map(function(a){return a.name;}).join(', ')||state.currentTrack.show?.name||'';
+  const available=!!(state.currentTrack&&state.currentTrackUri&&document.getElementById('app')?.classList.contains('active'));
+  const visuals=document.getElementById('visuals-dialog')?.open;
+  player.hidden=!available||!state.activeView||state.activeView==='now-playing';
+  if(visuals)document.getElementById('visuals-transport').hidden=!available;
+  if(!available||(player.hidden&&!visuals))return;
   const playing=playbackControlIsPlaying();
-  document.getElementById('mini-play').setAttribute('aria-label',playing?'Pause':'Play');
-  document.getElementById('mini-play-icon').innerHTML=playing?'<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>':'<path d="M8 5v14l11-7z"/>';
+  const targets=[];
+  if(!player.hidden)targets.push('mini');
+  if(visuals)targets.push('visuals');
+  for(const prefix of targets){
+    document.getElementById(prefix+'-title').textContent=state.currentTrack.name||'Now playing';
+    document.getElementById(prefix+'-artist').textContent=(state.currentTrack.artists||[]).map(a=>a.name).join(', ')||state.currentTrack.show?.name||'';
+    document.getElementById(prefix+'-play').setAttribute('aria-label',playing?'Pause':'Play');
+    document.getElementById(prefix+'-play-icon').innerHTML=playing?'<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>':'<path d="M8 5v14l11-7z"/>';
+  }
 }
 function handleSeekKey(event){
   if(!state.localDuration)return;
@@ -1287,7 +1322,7 @@ function closeModal(){
   if(returnTo?.isConnected && !returnTo.disabled && !returnTo.closest('[inert]'))returnTo.focus();
 }
 function handleAppKeydown(e){
-  if(e.defaultPrevented || e.isComposing)return;
+  if(e.defaultPrevented || e.isComposing || document.getElementById('visuals-dialog')?.open)return;
   const modal=state.openModalId && document.getElementById(state.openModalId);
   if(modal){
     if(e.key==='Escape'){e.preventDefault();closeModal();return;}
@@ -1500,6 +1535,8 @@ function updateMediaSession(data){
 // route lease; the next real tap reactivates and re-transfers that generation.
 
 function showSetup(){
+  const visuals=document.getElementById('visuals-dialog');
+  if(visuals?.open)visuals.close();
   document.getElementById('setup').style.display='block';
   document.getElementById('app').classList.remove('active');
   document.getElementById('redirect-uri-display').textContent = REDIRECT_URI;
@@ -4219,6 +4256,17 @@ window.addEventListener('DOMContentLoaded',async()=>{
   try{
     initSeekDrag();renderSearchHistory();renderSongMode();
     await decideNextScreen();
+    if(typeof createVisuals==='function'){
+      const showCanvas=createVisuals(document.getElementById('visuals-dialog'));
+      if(showCanvas){
+        const openVisuals=()=>{showCanvas();updateMiniPlayer();};
+        document.querySelectorAll('.visuals-open').forEach(button=>{
+          button.hidden=false;
+          button.addEventListener('click',openVisuals);
+        });
+        if(new URLSearchParams(window.location.search).has('visuals'))openVisuals();
+      }
+    }
   }finally{document.getElementById('starting').hidden=true;}
 });
 </script>

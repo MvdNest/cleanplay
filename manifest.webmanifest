@@ -1,7 +1,7 @@
 {
-  "name": "CleanPlay — Text-only Spotify Controller",
+  "name": "CleanPlay — Spotify Controller",
   "short_name": "CleanPlay",
-  "description": "A private, text-only Spotify controller with no album artwork.",
+  "description": "A private Spotify controller with optional light animations and no album artwork.",
   "lang": "en",
   "dir": "ltr",
   "id": "./",
