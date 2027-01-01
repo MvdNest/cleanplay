@@ -868,8 +868,8 @@ test('a newer selection awaiting activation supersedes an older start failure be
   assert.equal(state.sdkReloadOffer, undefined);
 });
 
-test('next and previous cancel older pending starts without preparing a new playback intent', async () => {
-  for(const command of ['next', 'previous']) {
+test('next, previous and transfer cancel older starts without preparing a new playback intent', async () => {
+  for(const command of ['next', 'previous', 'transfer']) {
     const state = { pendingPlaybackIntent: { label: 'play_track' }, playerCommandSequence: 0, playbackCommandEpoch: 5, sdkProgressCheckSequence: 2 };
     const context = contextWith({ state, executePlayerCommand: async () => true });
     loadFunctions(context, ['playerCommand', 'commandSupersedesPlayback', 'isStartPlaybackCommand']);

@@ -16,7 +16,7 @@
 <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
 <link rel="preload" href="./fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./app.css?v=4.3.0">
+<link rel="stylesheet" href="./app.css?v=4.4.0">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" width="0" height="0">
@@ -323,7 +323,16 @@
       </section>
       <section class="view" id="view-search">
         <div class="view-header">
-          <h1 class="view-title">Search</h1>
+          <div class="search-title">
+            <h1 class="view-title">Search</h1>
+            <label class="song-choice"><span>After a song</span>
+              <select class="after-song" onchange="setSongMode(this.value)">
+                <option value="mix">Artist mix</option>
+                <option value="album">Album order</option>
+                <option value="spotify">Spotify only</option>
+              </select>
+            </label>
+          </div>
           <div class="search-box"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0zM16 16l5 5"/></svg>
             <input type="search" id="search-input" aria-label="Search music" placeholder="Music or Spotify link" maxlength="2048" enterkeyhint="search" onkeydown="if(event.key==='Enter')doSearch()">
             <button onclick="doSearch()">Search</button>
@@ -380,12 +389,18 @@
           <p>Use the Spotify library here and hide links to the web player on normal launches.</p>
         </div>
         <div class="help-details" id="inside-autoplay" hidden tabindex="-1">
-          <p>CleanPlay keeps playing the album, playlist or songs you selected. For similar songs afterwards, enable Autoplay in Spotify’s desktop app under Profile → Settings. Availability depends on your playback device.</p>
+          <p>Artist mix queues music from the artist and their collaborators. Spotify only sends the selected song and your own queue. Turn on Autoplay in Spotify’s desktop app under Profile → Settings for similar music after your selection. Some devices may stop instead.</p>
         </div>
         <details class="help-details" id="safari-help"><summary>iPhone: keep the next song playing while locked</summary><p>Safari worked better than the standalone home-screen app in your lock-screen tests. You can still keep a home-screen shortcut:</p><ol><li>Open CleanPlay in Safari.</li><li>Choose Share → Add to Home Screen.</li><li>Switch <strong>Open as Web App</strong> off, then add the shortcut. Use Safari as your default browser.</li></ol><p>Keep the old icon until your saved list is exported. Safari may need its own sign-in and an import of your Listen Later list. This changes how the shortcut opens; it is not a guaranteed fix for every iOS background issue.</p><button class="btn-ghost" type="button" onclick="copyCleanPlayLink()">Copy CleanPlay link</button><p><a href="https://webkit.org/blog/17333/webkit-features-in-safari-26-0/#every-site-can-be-a-web-app-on-ios-and-ipados" target="_blank" rel="noopener noreferrer">Apple / WebKit shortcut guidance ↗</a></p></details>
         <div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">After the song</div><div class="settings-detail">CleanPlay continues through the album or loaded list. Spotify controls recommendations when it ends.</div></div>
+            <div class="settings-info"><div class="settings-label">After a song</div><div class="settings-detail" id="after-song-help"></div>
+              <select class="after-song" aria-label="After a song" aria-describedby="after-song-help" onchange="setSongMode(this.value)">
+                <option value="mix">Artist mix</option>
+                <option value="album">Album order</option>
+                <option value="spotify">Spotify only</option>
+              </select>
+            </div>
             <button class="btn-ghost" type="button" onclick="showAutoplayHelp()">Autoplay help</button>
           </div>
           <div class="settings-row">
@@ -422,7 +437,7 @@
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.3.0 - text only</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.4.0 - text only</div></div>
           </div>
         </div>
       </section>
@@ -469,7 +484,7 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 <script src="./library-backup.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '4.3.0';
+const APP_VERSION = '4.4.0';
 const WEB_ONLY = isWebOnlyLaunch(window.location.search);
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
@@ -904,6 +919,14 @@ async function doSearch(){
   const epoch=state._authEpoch;
   const current=()=>sequence===state.searchSequence&&filter===state.searchFilter&&epoch===state._authEpoch;
   const results = document.getElementById('search-results');
+  // Keep the seed with this set of results, including manually loaded pages.
+  // No artist names go into an inline handler or a persistent cache.
+  const songs=state.searchSongs=new Map();
+  const searchRow=(track,index)=>{
+    if(track?.uri)songs.set(track.uri,{uri:track.uri,name:track.name,artists:track.artists,
+      is_local:track.is_local,is_playable:track.is_playable,restrictions:track.restrictions});
+    return renderTrackItem(track,index,null,null,null,'search');
+  };
   if(!q){results.innerHTML='<div class="empty">Search for a track, artist, album, or playlist.</div>';return;}
   const shared=spotifyResource(q);
   if(shared){
@@ -919,7 +942,7 @@ async function doSearch(){
       const track=await api('/tracks/'+shared.uri.split(':')[2],'GET',null,{silent:true});
       if(!current())return;
       results.innerHTML=track?.uri===shared.uri&&track.is_playable!==false&&!track.is_local
-        ?renderTrackItem(track,0)
+        ?searchRow(track,0)
         :'<div class="empty">This song is unavailable. Check the link or search by name.</div>';
       return;
     }
@@ -937,7 +960,7 @@ async function doSearch(){
   const data=(await api(path))?.[group];
   if(!current())return;
   if(!Array.isArray(data?.items)){results.innerHTML='<div class="empty">Search failed. Try again.</div>';return;}
-  const render={track:renderTrackItem,artist:renderArtistItem,album:renderAlbumItem,playlist:renderPlaylistItem}[filter];
+  const render={track:searchRow,artist:renderArtistItem,album:renderAlbumItem,playlist:renderPlaylistItem}[filter];
   results.innerHTML=startMusicPage({key:'search',path,group,current,render,label:'More results'},data,
     '<div class="empty"><div class="empty-art">·</div>No results.</div>');
 }
@@ -2339,9 +2362,11 @@ function createWebPlayer(){
     resolveSdkReady(true);
     noteDiagnostic('sdk','sdk_ready',{reason:state.lifecycleReason||'manual',target:'here',outcome:'ok'});
     setConnectionHealth('online','Ready','Spotify account connected. In-browser player is ready.');
-    runPendingPlaybackIntent(generation).then(function(ran){
-      if(!ran&&!state.pendingPlaybackIntent&&state.sdkActivated)restoreQueueAfterReady(generation);
-    });
+    // A cancelled song lookup must not revive an older recovery queue on
+    // the device selected by a later Pause or Transfer.
+    if(state.pendingPlaybackIntent)runPendingPlaybackIntent(generation);
+    else if(state.sdkActivated&&state.preferredTarget.kind==='here'&&
+            state.activeDeviceId===payload.device_id&&isAppVisible())restoreQueueAfterReady(generation);
   });
   player.addListener('not_ready',function(payload){
     if(!isCurrentPlayer())return;
@@ -3070,7 +3095,7 @@ async function ensureSdkPlaybackAudible(generation,guard,expectedUri,expectedCon
 }
 
 function playerCommand(command,requestFactory){
-  if(command==='pause'||command==='sleep_pause'||command==='next'||command==='previous'){
+  if(command==='pause'||command==='sleep_pause'||command==='next'||command==='previous'||command==='transfer'){
     clearReloadPlayback();
     // Explicit transport controls supersede starts still waiting for SDK
     // readiness. Late callbacks must not restart an older selection afterward.
@@ -3251,24 +3276,132 @@ function preparePlaybackIntent(label,run){
   setConnectionHealth('recovering','Waking player','Activating audio, registering this device, and routing your saved selection.','Reconnecting this device and starting your selection...');
   return true;
 }
-async function playBody(label,body,albumUri){
+// Single-song starts. Spotify's Personal tier has catalogue search, but no
+// Song Radio endpoint. Keep catalogue mixes distinct from Spotify Autoplay.
+function songMode(){
+  try{
+    const value=localStorage.getItem('cp_after_song_v1');
+    if(value==='album'||value==='spotify')return value;
+  }catch{}
+  return 'mix';
+}
+function renderSongMode(){
+  const mode=songMode();
+  document.querySelectorAll('.after-song').forEach(control=>control.value=mode);
+  document.getElementById('after-song-help').textContent={
+    mix:'After a Search pick or a single saved song, CleanPlay shuffles up to 20 tracks by the artist and collaborators. Your queue goes first.',
+    album:'Play the remaining album tracks after your pick when an album is available.',
+    spotify:'Send just your selection and manual queue. Spotify decides what follows and may stop if Autoplay is unavailable.'
+  }[mode];
+}
+function setSongMode(value){
+  if(!['mix','album','spotify'].includes(value))return;
+  try{localStorage.setItem('cp_after_song_v1',value);}
+  catch{toast('Could not save this setting.','error');}
+  renderSongMode();
+}
+function mixTitle(title){
+  return String(title||'').toLowerCase().replace(/\s*[\[(].*?[\])]/g,'')
+    .replace(/\s+[-–—]\s+.*$/,'').replace(/\s+/g,' ').trim();
+}
+function mixArtists(song){
+  return Array.isArray(song?.artists)?song.artists.filter(a=>a&&typeof a.name==='string'&&a.name.trim()):[];
+}
+function sameMixArtist(a,b){
+  return a.id&&b.id?a.id===b.id:a.name.trim().toLowerCase()===b.name.trim().toLowerCase();
+}
+function shuffledCopy(items){
+  const copy=items.slice();
+  for(let i=copy.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [copy[i],copy[j]]=[copy[j],copy[i]];
+  }
+  return copy;
+}
+async function artistMix(seed,loaded,current){
+  const artists=mixArtists(seed);
+  if(!artists.length)return [];
+  const seen=new Set([seed.uri,...getRecentQueuedUris()]);
+  const titles=new Set([mixTitle(seed.name)]);
+  const groups=[[],[]],partners=artists.slice(1);
+  function collect(items,artist,group){
+    for(const track of items){
+      if(!/^spotify:track:[a-zA-Z0-9]+$/.test(track?.uri)||seen.has(track.uri)||
+          track.is_local||track.is_playable===false||track.restrictions?.reason)continue;
+      const credits=mixArtists(track);
+      if(!credits.some(a=>sameMixArtist(a,artist)))continue;
+      const title=mixTitle(track.name);
+      if(!title||titles.has(title))continue;
+      seen.add(track.uri);titles.add(title);
+      groups[group].push(track.uri);
+      if(!group)for(const a of credits){
+        if(!sameMixArtist(a,artist)&&!partners.some(b=>sameMixArtist(a,b)))partners.push(a);
+      }
+    }
+  }
+  async function search(artist,offset=0){
+    const name=artist.name.trim().replace(/["\\\u0000-\u001f]/g,' ').slice(0,160);
+    const path='/search?q='+encodeURIComponent('artist:"'+name+'"')+'&type=track&market=from_token&limit=10'+(offset?'&offset='+offset:'');
+    const result=await api(path,'GET',null,{silent:true});
+    return Array.isArray(result?.tracks?.items)?result.tracks:null;
+  }
+  const lead=artists[0];
+  collect(loaded,lead,0);
+  // Bound all enrichment together. If the second page stalls, retain the
+  // first page. A late response may never start another search or write.
+  let closed=false;
+  await sdkCallWithin(async()=>{
+    const page=await search(lead);
+    if(!page||closed||!current())return;
+    collect(page.items,lead,0);
+    const guest=shuffledCopy(partners)[0];
+    if(!guest&&!page.next&&!(page.total>10))return;
+    const more=await search(guest||lead,guest?0:10);
+    if(more&&!closed&&current())collect(more.items,guest||lead,guest?1:0);
+  },1350,null);
+  closed=true;
+  const [main,other]=groups.map(shuffledCopy);
+  const mix=[];
+  while((main.length||other.length)&&mix.length<20){
+    if(other.length)mix.push(other.pop());
+    if(main.length&&mix.length<20)mix.push(main.pop());
+  }
+  return mix;
+}
+async function playBody(label,body,albumUri,single){
   const intentEpoch=(state.playbackCommandEpoch||0)+1;
   state.playbackCommandEpoch=intentEpoch;
+  const mode=single?songMode():'album';
+  let mix=null;
   const run=async function(){
     if(intentEpoch!==state.playbackCommandEpoch)return false;
     const recovery=label==='resume_last'?activeQueueRecoveryPlan():null;
-    let requestBody=queueAwarePlaybackBody(body,label,albumUri);
-    // Listen Later files contain a track URI only. Resolve a missing album
-    // after synchronous iOS activation, without delaying a known queue.
-    if(label==='play_track'&&!albumUri&&requestBody?.uris?.length===1&&requestBody.uris[0].startsWith('spotify:track:')){
-      const uri=requestBody.uris[0],device=state.activeDeviceId,generation=state.sdkGeneration,epoch=state._authEpoch;
-      const command=state.playerCommandSequence;
-      const track=await sdkCallWithin(()=>api('/tracks/'+uri.split(':')[2],'GET',null,{silent:true}),1200,null);
-      if(command!==state.playerCommandSequence||intentEpoch!==state.playbackCommandEpoch||
-         device!==state.activeDeviceId||generation!==state.sdkGeneration||epoch!==state._authEpoch||!isAppVisible())return false;
-      if(track?.uri===uri)albumUri=track.album?.uri;
-      requestBody=queueAwarePlaybackBody(body,label,albumUri);
+    const device=state.activeDeviceId,generation=state.sdkGeneration,epoch=state._authEpoch;
+    const command=state.playerCommandSequence,pending=state.pendingPlaybackIntent,target=state.preferredTarget.kind;
+    const current=()=>command===state.playerCommandSequence&&intentEpoch===state.playbackCommandEpoch&&
+      device===state.activeDeviceId&&generation===state.sdkGeneration&&epoch===state._authEpoch&&
+      target===state.preferredTarget.kind&&pending===state.pendingPlaybackIntent&&isAppVisible();
+    // All lookups happen after the iOS activation gesture. A retry reuses
+    // the same shuffled sequence and re-reads intentional queue additions.
+    if(mode!=='spotify'&&label==='play_track'&&body.uris?.length===1&&body.uris[0].startsWith('spotify:track:')){
+      const uri=body.uris[0];
+      let seed=single?.seed;
+      if(!albumUri&&!seed&&mix===null){
+        const track=await sdkCallWithin(()=>api('/tracks/'+uri.split(':')[2],'GET',null,{silent:true}),1200,null);
+        if(!current())return false;
+        if(track?.uri===uri){albumUri=track.album?.uri;seed=track;}
+      }
+      if(mode==='mix'&&mix===null){
+        mix=await artistMix(seed,single.loaded||[],current);
+        if(!current())return false;
+      }
     }
+    while(label==='play_track'&&state.pendingQueueAdd){
+      await state.pendingQueueAdd;
+      if(!current())return false;
+    }
+    const selection=mix?.length?{uris:[body.uris[0],...mix]}:body;
+    const requestBody=queueAwarePlaybackBody(selection,label,mode==='spotify'?null:albumUri);
     const ownsUriSequence=!!(requestBody&&Array.isArray(requestBody.uris)&&requestBody.uris.length);
     // Commit the intended URI ledger before the request. SDK state can arrive
     // before the Web API response; writing afterward used to reinsert the
@@ -3436,6 +3569,10 @@ function initSeekDrag(){
 }
 function playUri(trackUri,contextUri,albumUri,libraryKey,index){
   if(contextUri)return playUriInContext(trackUri,contextUri);
+  if(libraryKey==='search'){
+    const seed=state.searchSongs?.get(trackUri);
+    return playBody('play_track',{uris:[trackUri]},albumUri,{seed,loaded:Array.from(state.searchSongs?.values()||[])});
+  }
   const tracks=state.musicPages?.[libraryKey]?.trackUris;
   const uris=tracks?.[index]===trackUri?tracks.slice(index,index+QUEUE_LEDGER_LIMIT):[trackUri];
   return playBody('play_track',{uris},albumUri);
@@ -3448,11 +3585,15 @@ async function playQueueFrom(index){
   const uris=_queueSnapshot.slice(index).map(function(track){return track&&track.uri;}).filter(Boolean).slice(0,50);
   return uris.length?playBody('play_queue',{uris:uris}):false;
 }
-async function addToQueue(trackUri,event){
+function addToQueue(trackUri,event){
   if(event)event.stopPropagation();
-  const ok=await playerCommand('queue',function(){return {path:withPlaybackTarget('/me/player/queue?uri='+encodeURIComponent(trackUri)),method:'POST'};});
-  if(ok){recordQueueAdd(trackUri);state._queueRefreshAt=0;setTimeout(refreshUpNext,400);toast('Added to queue','success');}
-  return ok;
+  const epoch=state._authEpoch;
+  const add=playerCommand('queue',function(){return {path:withPlaybackTarget('/me/player/queue?uri='+encodeURIComponent(trackUri)),method:'POST'};}).then(ok=>{
+    if(ok&&epoch===state._authEpoch){recordQueueAdd(trackUri);state._queueRefreshAt=0;setTimeout(refreshUpNext,400);toast('Added to queue','success');}
+    return ok;
+  }).finally(()=>{if(state.pendingQueueAdd===add)state.pendingQueueAdd=null;});
+  state.pendingQueueAdd=add;
+  return add;
 }
 async function detailPlayAll(){
   if(!state.detail)return false;
@@ -3693,7 +3834,8 @@ function openSavedItem(uri,play=false){
   const item=items[index];if(!item)return;
   if(item.type==='track'){
     const uris=items.slice(index).filter(row=>row.type==='track').map(row=>row.uri);
-    return playBody('play_track',{uris});
+    const single=uris.length===1&&!items.slice(0,index).some(row=>row.type==='track');
+    return playBody('play_track',{uris},null,single?{}:null);
   }
   if(play)return item.type==='artist'?playArtist(uri):playContextUri(uri);
   return openDetail(item.type,item.uri.split(':').pop(),item.name,item.uri);
@@ -4038,6 +4180,7 @@ function endAuthorizedSession(){
   state._sleepExpiredPending=false;
   state._authEpoch=(state._authEpoch||0)+1;
   state.musicPages=null;state.libraryLoaded=false;
+  state.searchSongs=null;state.pendingQueueAdd=null;
   state.authRefreshGeneration=(state.authRefreshGeneration||0)+1;
   state._refreshPromise=null;
   state.refreshStartedAt=0;
@@ -4431,7 +4574,7 @@ window.addEventListener('DOMContentLoaded',async()=>{
       document.getElementById('connect').hidden=true;
       return;
     }
-    initSeekDrag();renderSearchHistory();
+    initSeekDrag();renderSearchHistory();renderSongMode();
     await decideNextScreen();
   }finally{document.getElementById('starting').hidden=true;}
 });

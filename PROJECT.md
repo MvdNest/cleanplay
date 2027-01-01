@@ -2,7 +2,7 @@
 
 > Personal, text-only Spotify control. The app never renders album art or artist imagery.
 
-This document describes the v4.3.0 architecture and the constraints future changes must preserve.
+This document describes the v4.4.0 architecture and the constraints future changes must preserve.
 
 ## Deployment
 
@@ -27,6 +27,9 @@ If exactly one unrestricted Connect device is available, it may be selected even
 Spotify SDK device IDs are ephemeral session identifiers, not durable preferences. The app must recover clearly instead of routing controls to a remembered device that no longer exists.
 
 ### Web mode and continuation
+
+- The browser-local `cp_after_song_v1` preference selects `mix` (default), `album` or `spotify` for standalone song picks. Only Search rows, pasted tracks and an isolated saved song request this behavior. Never infer a mix from the end of a playlist, an album, queue replay or session recovery.
+- Artist mix uses at most two Spotify catalogue searches under a shared 1.35-second wait budget after device activation. Only matching artist credits and playable tracks are eligible. The selected track, manual queue and up to 20 suggestions go into the existing single playback request. Cancellation checks cover a newer gesture, device target, session and background transition. No background queue refill, recommendation endpoint or playback polling write is used.
 
 - The dedicated [in-app player](https://mvdnest.github.io/cleanplay/?player) uses the SDK and Web API. It hides external music links, presents Library in place of Web and keeps the local Saved list separate. Only an explicit switch changes the browser's startup choice. The existing `cp_start_web_v1` value is `player` for this layout, `1` for the external hub or `0` for normal startup. A short-lived mode flag alongside the OAuth attempt restores the layout after Spotify redirects back to the query-free URL. It carries no authorization data.
 - Connected Search resolves a canonical track ID into a selectable row and checks the current query and session before rendering. Track links never play automatically. The visible library list moves between the dedicated tab and the original Saved panel so access stays on demand.
@@ -330,3 +333,4 @@ A generic iOS wrapper around this web player has no demonstrated guarantee again
 19. **v4.1.0** - adds the web-only entry, iOS Firefox links, local link saving, connected browsing with paging, album and list continuation and queue refresh fixes.
 20. **v4.2.0** - refreshes web and connected screens, adds a shared waveform icon and larger touch controls, and uses the same local font offline. The Latin variable subset comes from @fontsource-variable/manrope 6.0.1 under the SIL Open Font License in fonts/OFL.txt. The decorative ribbon and logo are inline vectors. No media artwork or external font requests are required.
 21. **v4.3.0** - adds the dedicated text-only player entry, direct Library tab and in-app track link lookup. The separate web-only route is still available.
+22. **v4.4.0** - adds Artist mix, Album order and Spotify only for single-song starts, and preserves intentional queue additions while preparing a mix.

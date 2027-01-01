@@ -6,6 +6,7 @@ const root = new URL('../', import.meta.url);
 const fixtures = `
 const sampleTracks=['The Quiet Hours','Somewhere, Slowly','A Different Kind of Morning','The Long Way Home','Everything in Its Own Time','Still Here'].map((name,i)=>({type:'track',id:'Demo'+i,uri:'spotify:track:Demo'+i,name,duration_ms:214000+i*2000,artists:[{id:'Artist1',uri:'spotify:artist:Artist1',name:'The Slow Notes'}],album:{id:'Album1',uri:'spotify:album:Album1',name:'Room to Breathe',release_date:'2025-01-01'},explicit:false}));
 let demoIndex=0,demoPlaying=true;
+let demoQueue=sampleTracks.slice(1);
 const demoDevice={id:'preview-device',name:'This browser',type:'Computer',volume_percent:65,supports_volume:true};
 loadSpotifySdk=async()=>true;registerServiceWorker=()=>{};setupMediaSession=()=>{};
 resumeSession=async()=>true;startPolling=()=>{};startProgressTick=()=>{};
@@ -13,14 +14,27 @@ function demoPaint(){Object.assign(state,{currentTrack:sampleTracks[demoIndex],c
 api=async(path,method,body)=>{
  if(method==='PUT'||method==='POST'){
   if(path.includes('/pause'))demoPlaying=false;
-  else if(path.includes('/next'))demoIndex=(demoIndex+1)%sampleTracks.length;
-  else if(path.includes('/previous'))demoIndex=(demoIndex+sampleTracks.length-1)%sampleTracks.length;
+  else if(path.includes('/next')){
+   if(demoQueue.length)demoIndex=sampleTracks.indexOf(demoQueue.shift());
+   else demoPlaying=false;
+  }
+  else if(path.includes('/previous')){
+   demoQueue.unshift(sampleTracks[demoIndex]);
+   demoIndex=(demoIndex+sampleTracks.length-1)%sampleTracks.length;
+  }
+  else if(path.includes('/queue?')){
+   const uri=new URLSearchParams(path.split('?')[1]).get('uri');
+   const track=sampleTracks.find(t=>t.uri===uri);
+   if(track)demoQueue.push(track);
+  }
   else if(path.startsWith('/me/player/play')){
    demoPlaying=true;
    const selected=body?.offset?.uri||body?.uris?.[0];
    const index=sampleTracks.findIndex(t=>t.uri===selected);
    if(index>=0)demoIndex=index;
    else if(body?.context_uri)demoIndex=0;
+   if(body?.uris)demoQueue=body.uris.slice(1).map(uri=>sampleTracks.find(t=>t.uri===uri)).filter(Boolean);
+   else if(body?.context_uri)demoQueue=sampleTracks.slice(demoIndex+1);
   }
   demoPaint();return {};
  }
@@ -33,7 +47,7 @@ api=async(path,method,body)=>{
  if(path.includes('/search'))return {tracks:{items:sampleTracks},albums:{items:[sampleTracks[0].album]},artists:{items:sampleTracks[0].artists},playlists:{items:[]}};
  if(path.includes('/albums/')&&path.includes('/tracks'))return {items:sampleTracks,total:sampleTracks.length,next:null};
  if(path.includes('/albums/'))return {...sampleTracks[0].album,total_tracks:6,artists:sampleTracks[0].artists,tracks:{items:sampleTracks}};
- if(path.includes('/queue'))return {currently_playing:sampleTracks[demoIndex],queue:sampleTracks.slice(demoIndex+1)};
+ if(path.includes('/queue'))return {currently_playing:sampleTracks[demoIndex],queue:demoQueue};
  if(path.includes('/devices'))return {devices:[demoDevice]};
  if(path==='/me/player')return {item:sampleTracks[demoIndex],device:demoDevice,is_playing:demoPlaying,shuffle_state:false,repeat_state:'off',progress_ms:67000};
  return {items:[]};

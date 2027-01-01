@@ -23,7 +23,13 @@ Web mode needs no developer app and makes no Spotify API requests. The connected
 
 For Spotify's own similar-song recommendations, enable **Profile → Settings → Autoplay** in the Spotify desktop app and start playback on Spotify Web. You can also open a song in Spotify and choose **… → Go to Radio** where available. [Spotify Autoplay](https://support.spotify.com/us/article/autoplay/) · [Spotify Radio](https://support.spotify.com/us/article/spotify-radio/)
 
-Inside the connected player, picking a search result starts its album at the selected track when available. Album and playlist rows keep their original context. Listen Later, Liked Songs and Recently Played continue through the available tracks from your selection, up to 50 per start. Deliberately queued songs take priority over these additional tracks. Spotify owns playback transitions. A single or final track may still be the last song if the device does not supply Autoplay.
+In [CleanPlay](https://mvdnest.github.io/cleanplay/?player), choose what follows an individual Search result, a pasted track link or a single saved song. The selector beside Search and **Settings → After a song** share the same preference in this browser. Changing it affects the next selection.
+
+- **Artist mix** is the default. CleanPlay starts your song first and queues up to 20 shuffled songs by the artist and a collaborator, where available. It uses Spotify catalogue searches and skips duplicate titles and unavailable tracks. If there are no matches, it falls back to the album where possible.
+- **Album order** starts at your selection in the original album where available.
+- **Spotify only** sends your pick and any manually queued songs. The device decides whether Spotify Autoplay continues. Spotify's [personal API restrictions](https://developer.spotify.com/blog/2024-11-27-changes-to-the-web-api) prevent CleanPlay from requesting the same personalized recommendations as Spotify Radio.
+
+Your manual queue takes precedence over automatic suggestions. Choosing a track directly on an album or playlist keeps its original context. Listen Later lists, Liked Songs and Recently Played continue through the available songs from your selection, up to 50 per start. Check **Coming up** or **Queue** for the actual order Spotify reports. Turn off Repeat track if one song keeps repeating. Spotify controls what happens after the last item.
 
 ## Highlights
 

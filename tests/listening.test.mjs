@@ -96,11 +96,137 @@ test('the player never hands unsupported items to a browser or plays a mismatche
   assert.deepEqual(user.calls.map(c=>c.path),['/tracks/Wanted']);
 });
 
-test('a search selection starts on the chosen track in its Spotify album so the next song can play',async()=>{
-  const user=listener({search:[track('One'),track('Two')]});
+test('album order is still available for a Search selection',async()=>{
+  const user=listener({search:[track('One'),track('Two')],storage:{cp_after_song_v1:'album'}});
   await user.pick(1);
   assert.deepEqual(user.writes(),[{method:'PUT',path:'/me/player/play?device_id=Speaker',
     body:{context_uri:'spotify:album:Record',offset:{uri:'spotify:track:Two'}}}]);
+});
+
+function song(id,...artists){
+  return {...track(id),artists:artists.map(id=>({name:'Band '+id,id}))};
+}
+test('a single Search tap starts the pick first, then a varied mix from the artist and collaborators',async()=>{
+  const seed=song('Seed','A');
+  const user=listener({search:[seed,song('Unrelated','Z')],respond:path=>{
+    if(!path.startsWith('/search?'))return;
+    const query=new URL(path,'https://fixture.invalid').searchParams.get('q');
+    if(query==='artist:"Band A"')return {tracks:{items:[
+      seed,song('Joint','A','B'),song('More','A'),song('More','A'),song('Wrong','Q'),
+      {...song('Double','A'),name:'Song Seed (Remastered 2022)'},
+      {...song('Local','A'),is_local:true},{...song('Blocked','A'),is_playable:false},null
+    ]}};
+    if(query==='artist:"Band B"')return {tracks:{items:[song('Guest','B'),song('Joint','A','B')]}};
+  }});
+  await user.pick();
+  assert.equal(user.writes().length,1);
+  const [first,...rest]=user.writes()[0].body.uris;
+  assert.equal(first,seed.uri);
+  assert.deepEqual(rest.sort(),['spotify:track:Guest','spotify:track:Joint','spotify:track:More']);
+  assert.equal(user.calls.filter(c=>c.path.startsWith('/search?')).length,3);
+  assert.deepEqual(JSON.parse(user.data.get('cp_queue_ledger_v1')).uris,user.writes()[0].body.uris);
+  assert.deepEqual(JSON.parse(user.data.get('cp_search_history')),['music']);
+});
+
+test('Spotify only sends an isolated song and leaves subsequent recommendations to the device',async()=>{
+  const user=listener({search:[track('X'),track('Y')],storage:{cp_after_song_v1:'spotify'}});
+  await user.pick();
+  assert.deepEqual(user.writes().map(w=>w.body),[{uris:['spotify:track:X']}]);
+  assert.equal(user.calls.filter(c=>c.path.startsWith('/search?')).length,1);
+});
+
+test('unavailable mix results fall back to the selected album, without a second playback command',async()=>{
+  const user=listener({search:[track('Only')],respond:path=>{
+    if(path.includes('artist%3A'))return {tracks:{items:[]}};
+  }});
+  await user.pick();
+  assert.equal(user.calls.filter(c=>c.path.includes('artist%3A')).length,1);
+  assert.deepEqual(user.writes().map(c=>c.body),[{context_uri:'spotify:album:Record',offset:{uri:'spotify:track:Only'}}]);
+});
+
+test('a pending manual addition is applied before automatic songs even if the mix finishes first',async()=>{
+  const catalog=deferred(),manual=deferred();
+  const user=listener({search:[track('Start')],respond:path=>{
+    if(path.includes('artist%3A'))return catalog.promise;
+    if(path.startsWith('/me/player/queue?'))return manual.promise;
+  }});
+  const start=user.pick();
+  await new Promise(resolve=>setImmediate(resolve));
+  const add=user.context.addToQueue('spotify:track:Manual');
+  await new Promise(resolve=>setImmediate(resolve));
+  catalog.resolve({tracks:{items:[track('Extra'),track('Manual')]}});
+  await new Promise(resolve=>setImmediate(resolve));
+  manual.resolve();
+  await Promise.all([start,add]);
+  assert.deepEqual(user.writes().map(c=>c.body),[null,{uris:['spotify:track:Start','spotify:track:Manual','spotify:track:Extra']}]);
+});
+
+test('two quick manual additions around an artist lookup are committed before starting playback',async()=>{
+  const gates=[deferred(),deferred()];
+  const user=listener({search:[track('Seed'),track('Extra')],respond:path=>{
+    if(path.startsWith('/me/player/queue?'))return gates[path.includes('Manual1')?0:1].promise;
+  }});
+  const tick=()=>new Promise(resolve=>setImmediate(resolve));
+  const a=user.context.addToQueue('spotify:track:Manual1');
+  const start=user.pick();
+  await tick();
+  const b=user.context.addToQueue('spotify:track:Manual2');
+  gates[0].resolve();
+  await tick();
+  assert.equal(user.writes().filter(c=>c.method==='PUT').length,0);
+  gates[1].resolve();
+  await Promise.all([a,b,start]);
+  assert.deepEqual(user.writes().at(-1).body.uris,['Seed','Manual1','Manual2','Extra'].map(id=>'spotify:track:'+id));
+});
+
+test('mix ignores blocked local results, caps at 20 and never follows a server-supplied URL',async()=>{
+  const user=listener({search:[track('First'),{...track('No'),is_playable:false},{...track('Local'),is_local:true},
+    {...track('Market'),restrictions:{reason:'market'}},track('Also')],respond:path=>{
+    if(!path.includes('artist%3A'))return;
+    const offset=path.includes('offset=10')?10:0;
+    return {tracks:{items:Array.from({length:10},(_,i)=>track(String(i+offset))),next:'https://example.org/fake'}};
+  }});
+  await user.pick();
+  const [head,...tail]=user.writes()[0].body.uris;
+  assert.equal(head,'spotify:track:First');
+  assert.equal(new Set(tail).size,20);
+  assert.ok(tail.every(uri=>/^spotify:track:(Also|\d+)$/.test(uri)));
+  assert.ok(user.calls.every(c=>c.path.startsWith('/')));
+  assert.equal(user.calls.filter(c=>c.path.includes('artist%3A')).length,2);
+});
+
+test('an isolated saved track gets an artist mix, while explicit playlists and albums keep their own offsets',async()=>{
+  const user=listener({storage:{cp_saved_v1:JSON.stringify([track('Seed')])},respond:path=>{
+    if(path==='/tracks/Seed')return track('Seed');
+    if(path.includes('artist%3A'))return {tracks:{items:[track('Next')]}};
+  }});
+  user.context.renderSavedLibrary();
+  await user.click('saved-local-list');
+  assert.deepEqual(user.writes()[0].body,{uris:['spotify:track:Seed','spotify:track:Next']});
+  for(const type of ['album','playlist']){
+    const uri='spotify:'+type+':Record';
+    await user.context.playUriInContext('spotify:track:Seed',uri);
+    assert.deepEqual(user.writes().at(-1).body,{context_uri:uri,offset:{uri:'spotify:track:Seed'}});
+  }
+  assert.equal(user.calls.filter(c=>c.path.includes('artist%3A')).length,1);
+});
+
+test('a delayed artist search cannot write after a pause, device change, backgrounding or a later pick',async()=>{
+  for(const action of ['pause','transfer','hide','pick']){
+    const gate=deferred();
+    const user=listener({search:[track('Old')],respond:path=>path.includes('artist%3A')?gate.promise:null});
+    const old=user.pick();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(user.writes().length,0);
+    if(action==='pause')await user.context.togglePlay(false);
+    if(action==='transfer')await user.context.transferTo('Other');
+    if(action==='hide')user.context.document.visibilityState='hidden';
+    if(action==='pick')await user.context.playUriInContext('spotify:track:New','spotify:album:New');
+    gate.resolve({tracks:{items:[track('Late')]}});
+    await old;
+    assert.equal(user.writes().some(w=>JSON.stringify(w.body).includes('Old')),false,action);
+    assert.equal(user.data.has('cp_queue_ledger_v1'),false,action);
+  }
 });
 
 test('Listen Later keeps the following tracks, putting deliberate queue entries first without repeating suggestions',async()=>{
@@ -176,7 +302,7 @@ test('a newer selection cancels a slow album lookup before it can replace the qu
 });
 
 test('a manual queue wins over a search album and no unrelated result is inserted',async()=>{
-  const user=listener({search:[track('Seed'),track('Other')]});
+  const user=listener({search:[track('Seed'),song('Other','Unrelated')]});
   await user.context.addToQueue('spotify:track:Manual');
   await user.pick();
   assert.deepEqual(user.writes().map(c=>c.body),[null,{uris:['spotify:track:Seed','spotify:track:Manual']}]);
