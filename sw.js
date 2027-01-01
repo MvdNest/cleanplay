@@ -4,7 +4,7 @@
 // before the previous one is removed, so an update never destroys the last
 // known-good offline shell.
 const CACHE_PREFIX = 'cleanplay-shell-';
-const CACHE_VERSION = '4.1.0';
+const CACHE_VERSION = '4.2.0';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 
 // registration.scope makes every URL work both at a custom domain and under
@@ -15,7 +15,8 @@ const APP_SHELL = [
   new URL('./', SCOPE_URL).href,
   INDEX_URL,
   new URL('manifest.webmanifest', SCOPE_URL).href,
-  new URL('app.css?v=4.1.0', SCOPE_URL).href,
+  new URL('app.css?v=4.2.0', SCOPE_URL).href,
+  new URL('fonts/manrope-latin.woff2', SCOPE_URL).href,
   new URL('library-backup.js', SCOPE_URL).href,
   new URL('icons/icon.svg', SCOPE_URL).href,
   new URL('icons/icon-180.png', SCOPE_URL).href,
@@ -25,7 +26,7 @@ const APP_SHELL = [
 const APP_SHELL_SET = new Set(APP_SHELL);
 
 // OAuth callbacks and any future same-origin API proxies must always bypass
-// Cache Storage. Spotify, its SDK, fonts, and lyrics are cross-origin and are
+// Cache Storage. Spotify, its SDK, and lyrics are cross-origin and are
 // also deliberately ignored by the fetch handler below.
 const PRIVATE_QUERY_KEYS = new Set([
   'code',
@@ -93,7 +94,7 @@ async function networkFirstNavigation(request) {
     if (cached) return cached;
 
     return new Response(
-      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d0d0e"><title>CleanPlay offline</title><style>html{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0d0e;color:#f4f4ec;font:16px system-ui;padding:24px;text-align:center}strong{color:#d4a449}</style><main><strong>CleanPlay is offline</strong><p>Reconnect, then try again.</p></main>',
+      '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101019"><title>CleanPlay offline</title><style>html{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101019;color:#f4f4ec;font:16px system-ui;padding:24px;text-align:center}strong{color:#c3b1ff}</style><main><strong>CleanPlay is offline</strong><p>Reconnect, then try again.</p></main>',
       {
         status: 503,
         headers: { 'Content-Type': 'text/html; charset=utf-8' }

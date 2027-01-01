@@ -39,7 +39,7 @@ decideNextScreen=async()=>{
  document.getElementById('settings-account').textContent='Local preview';
 };
 `;
-const assets = new Map([['/app.css','app.css'],['/library-backup.js','library-backup.js'],['/manifest.webmanifest','manifest.webmanifest']]);
+const assets = new Map([['/app.css','app.css'],['/fonts/manrope-latin.woff2','fonts/manrope-latin.woff2'],['/library-backup.js','library-backup.js'],['/manifest.webmanifest','manifest.webmanifest']]);
 http.createServer((request,response)=>{
  const path=new URL(request.url,'http://127.0.0.1').pathname;
  response.setHeader('Cache-Control','no-store');
@@ -48,6 +48,6 @@ http.createServer((request,response)=>{
   html=html.replace('</body>','<script>'+fixtures+'</script></body>');
   response.setHeader('Content-Type','text/html; charset=utf-8');response.end(html);return;
  }
- if(assets.has(path)){response.setHeader('Content-Type',path.endsWith('.css')?'text/css':path.endsWith('.js')?'text/javascript':'application/json');response.end(readFileSync(new URL(assets.get(path),root)));return;}
+ if(assets.has(path)){response.setHeader('Content-Type',path.endsWith('.woff2')?'font/woff2':path.endsWith('.css')?'text/css':path.endsWith('.js')?'text/javascript':'application/json');response.end(readFileSync(new URL(assets.get(path),root)));return;}
  response.writeHead(404);response.end('Not found');
 }).listen(8765,'127.0.0.1',()=>console.log('UI-only preview: http://127.0.0.1:8765/preview'));

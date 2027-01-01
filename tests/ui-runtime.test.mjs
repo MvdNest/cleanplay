@@ -248,6 +248,8 @@ function assertNativeSiblingActions(markup) {
   assert.doesNotMatch(markup, /<div class="item"[^>]*onclick=/);
   const primary = markup.match(/<button class="item-main"[\s\S]*?<\/button>/)[0];
   assert.doesNotMatch(primary, /<div\b/, 'button contents use phrasing spans');
+  assert.doesNotMatch(primary, /aria-label(?:ledby)?=/, 'the visible title and subtitle must contribute to the accessible name');
+  assert.match(primary, /class="item-subtitle"/);
   assert.match(markup, /<\/button><div class="item-actions">/);
   let depth = 0;
   for (const tag of markup.matchAll(/<\/?button\b[^>]*>/g)) {
@@ -268,12 +270,13 @@ test('search and queue rows expose native primary buttons with separate save and
   const row = context.renderTrackItem(track, 0, null, '<span class="queue-badge">queued</span>', 'playQueueFrom(2)');
   assertNativeSiblingActions(row);
   assert.match(row, /onclick="playQueueFrom\(2\)"/);
-  assert.match(row, /aria-label="Play A &lt; B &amp; &quot;C&quot;"/);
+  assert.match(row, /class="visually-hidden">Play <\/span>.*class="item-title">A &lt; B &amp; &quot;C&quot;/);
+  assert.match(row, /class="item-subtitle">Artist</);
   assert.match(row, /class="np-explicit"/); assert.match(row, /class="queue-badge"/);
   for (const [type, renderer] of [['artist', 'renderArtistItem'], ['album', 'renderAlbumItem'], ['playlist', 'renderPlaylistItem']]) {
     const markup = context[renderer]({ name, id: 'A', uri: `spotify:${type}:A`, artists }, 1);
     assertNativeSiblingActions(markup);
-    assert.match(markup, new RegExp(`aria-label="Open ${type} A &lt; B`));
+    assert.match(markup, new RegExp(`class="visually-hidden">Open ${type} </span>.*class="item-title[^"]*">A &lt; B &amp; &quot;C&quot;`));
     assert.doesNotMatch(markup, /<img\b|< B/);
   }
   assert.equal(context.renderTrackItem(null, 0), '');
@@ -302,7 +305,8 @@ test('saved collection rows separate opening from named play and remove actions'
   context.renderSavedLibrary();
   const row = host.innerHTML.slice(host.innerHTML.indexOf('<div class="item">'));
   assertNativeSiblingActions(row);
-  assert.match(row, /aria-label="Open album Favourite"/);
+  assert.match(row, /class="visually-hidden">Open album <\/span>.*class="item-title[^"]*">Favourite</);
+  assert.match(row, /class="item-subtitle">Artist</);
   assert.match(row, /aria-label="Play Favourite"/);
   assert.match(row, /aria-label="Remove Favourite from Listen Later"/);
 });

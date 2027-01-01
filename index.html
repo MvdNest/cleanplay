@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="description" content="A text-only Spotify controller. No album art, no images, ever.">
-<meta name="theme-color" content="#101513">
+<meta name="theme-color" content="#101019">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -15,64 +15,126 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="./icons/icon-180.png">
-<link rel="stylesheet" href="./app.css?v=4.1.0">
+<link rel="preload" href="./fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./app.css?v=4.2.0">
 </head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true" width="0" height="0">
+  <defs>
+    <linearGradient id="mark-ink" gradientUnits="userSpaceOnUse" x1="-156" x2="156">
+      <stop stop-color="#ab97ff"/><stop offset=".5" stop-color="#f296cf"/><stop offset="1" stop-color="#ffb98a"/>
+    </linearGradient>
+    <symbol id="mark" viewBox="76 76 360 360">
+      <path transform="translate(256 256) skewX(-9)" d="M-132 -38V38 M-66 -97V97 M0 -145V145 M66 -82V82 M132 -56V56" fill="none" stroke="url(#mark-ink)" stroke-width="48" stroke-linecap="round"/>
+    </symbol>
+    <linearGradient id="ribbon-ink" gradientUnits="userSpaceOnUse" x1="0" x2="760">
+      <stop stop-color="#9181ff" stop-opacity="0"/><stop offset=".22" stop-color="#8b79fa" stop-opacity=".68"/>
+      <stop offset=".43" stop-color="#af94ff"/><stop offset=".71" stop-color="#f297ce"/>
+      <stop offset=".91" stop-color="#ffb094"/><stop offset="1" stop-color="#ffd39f"/>
+    </linearGradient>
+    <symbol id="ribbon" viewBox="0 0 760 300" preserveAspectRatio="none">
+      <g stroke="url(#ribbon-ink)" fill="none" stroke-width="1.35">
+        <path d="M0 177 C109 237 142 5 269 156 S436 307 535 152 S692 -6 760 79"/>
+        <path d="M0 175 C109 231 144 15 270 156 S435 296 535 152 S691 4 760 83"/>
+        <path d="M0 174 C108 225 146 24 272 156 S435 286 535 151 S691 15 760 87"/>
+        <path d="M0 172 C108 220 147 34 273 156 S434 275 536 151 S690 25 760 90"/>
+        <path d="M0 170 C107 214 149 43 274 156 S434 265 536 151 S689 35 760 94"/>
+        <path d="M0 169 C107 208 151 53 276 156 S433 254 536 150 S688 46 760 98"/>
+        <path d="M0 167 C107 202 153 62 277 156 S432 244 536 150 S688 56 760 102"/>
+        <path d="M0 165 C106 196 155 72 279 156 S432 233 537 150 S687 66 760 105"/>
+        <path d="M0 164 C106 191 156 81 280 156 S431 223 537 149 S686 77 760 109"/>
+        <path d="M0 162 C105 185 158 91 281 156 S431 212 537 149 S685 87 760 113"/>
+        <path d="M0 160 C105 179 160 100 283 156 S430 202 537 149 S685 97 760 117"/>
+        <path d="M0 159 C105 173 162 110 284 156 S429 191 538 148 S684 108 760 120"/>
+        <path d="M0 157 C104 168 163 119 285 156 S429 180 538 148 S683 118 760 124"/>
+        <path d="M0 155 C104 162 165 129 287 156 S428 170 538 148 S683 128 760 128"/>
+        <path d="M0 154 C103 156 167 138 288 156 S428 159 538 147 S682 139 760 132"/>
+        <path d="M0 152 C103 150 169 148 289 156 S427 149 539 147 S681 149 760 135"/>
+        <path d="M0 150 C103 144 171 157 291 156 S426 138 539 147 S680 159 760 139"/>
+        <path d="M0 149 C102 139 172 167 292 157 S426 128 539 146 S680 170 760 143"/>
+        <path d="M0 147 C102 133 174 176 294 157 S425 117 539 146 S679 180 760 147"/>
+        <path d="M0 145 C102 127 176 186 295 157 S424 107 540 146 S678 190 760 150"/>
+        <path d="M0 144 C101 121 178 195 296 157 S424 96 540 145 S677 201 760 154"/>
+        <path d="M0 142 C101 115 180 205 298 157 S423 86 540 145 S677 211 760 158"/>
+        <path d="M0 140 C100 110 181 214 299 157 S423 75 540 145 S676 221 760 162"/>
+        <path d="M0 139 C100 104 183 224 300 157 S422 64 541 144 S675 232 760 165"/>
+        <path d="M0 137 C100 98 185 233 302 157 S421 54 541 144 S675 242 760 169"/>
+        <path d="M0 135 C99 92 187 243 303 157 S421 43 541 144 S674 252 760 173"/>
+        <path d="M0 134 C99 87 188 252 304 157 S420 33 541 143 S673 263 760 177"/>
+        <path d="M0 132 C98 81 190 262 306 157 S420 22 542 143 S672 273 760 180"/>
+        <path d="M0 130 C98 75 192 271 307 157 S419 12 542 143 S672 283 760 184"/>
+        <path d="M0 129 C98 69 194 281 309 157 S418 1 542 142 S671 294 760 188"/>
+        <path d="M0 127 C97 63 196 290 310 157 S418 -9 542 142 S670 304 760 192"/>
+        <path d="M0 125 C97 58 197 300 311 157 S417 -20 543 142 S669 314 760 195"/>
+        <path d="M0 124 C96 52 199 309 313 157 S417 -30 543 141 S669 325 760 199"/>
+        <path d="M0 122 C96 46 201 319 314 157 S416 -41 543 141 S668 335 760 203"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
 
 <div class="starting" id="starting">
-  <div class="header-brand">CleanPlay<span>.</span></div>
+  <div class="header-brand"><svg aria-hidden="true" class="brand-mark"><use href="#mark"/></svg>CleanPlay</div>
   <p role="status">Restoring your player…</p>
   <a class="btn-ghost" href="./?web">Use Spotify Web instead</a>
 </div>
 <div class="setup-wrap" id="setup" style="display:none">
   <header class="setup-header">
-    <div class="brand-group"><div class="header-brand">CleanPlay<span>.</span></div><span class="brand-note">Text-only listening</span></div>
-    <a class="btn-ghost" href="#connect" id="player-entry" onclick="document.getElementById('connect').open=true">CleanPlay player</a>
+    <div class="brand-group"><div class="header-brand"><svg aria-hidden="true" class="brand-mark"><use href="#mark"/></svg>CleanPlay</div></div>
+    <a class="btn-ghost" href="#connect" id="player-entry" onclick="document.getElementById('connect').open=true"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2 M3 14a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2z M21 14a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/></svg>CleanPlay player</a>
   </header>
   <div id="auth-status" role="status"></div>
   <div id="web-start">
     <div id="web-hub" class="web-grid">
+      <div class="web-hero">
+        <svg aria-hidden="true" class="ribbon"><use href="#ribbon"/></svg>
+        <h1 id="web-title" tabindex="-1">Spotify Web</h1>
+        <p>Play your music in Spotify’s web player.</p>
+        <div class="web-target" id="web-selection" hidden>
+          <span><small id="web-kind"></small><strong id="web-name"></strong></span>
+          <button class="icon-btn" type="button" onclick="setWebSelection(null)" aria-label="Clear selection">×</button>
+        </div>
+        <p class="web-radio" id="web-radio" hidden>For similar songs, open this in Spotify and choose <strong>… → Go to Radio</strong> if available.</p>
+        <div class="web-actions">
+          <a class="btn-accent" id="web-open" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Open Spotify ↗</a>
+          <button class="btn-ghost" id="web-copy" type="button" onclick="copyWebLink()"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z M4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 1"/></svg>Copy link</button>
+        </div>
+        <input class="web-address" id="web-address" aria-label="Spotify web address" readonly hidden onclick="this.select()">
+      </div>
       <div class="web-main">
-        <div class="web-hero">
-          <svg class="web-lines" viewBox="0 0 240 220" fill="none" aria-hidden="true">
-            <g fill="none" stroke="currentColor" stroke-width="1.3">
-              <circle cx="199" cy="111" r="132"/><circle cx="199" cy="111" r="123"/><circle cx="199" cy="111" r="114"/>
-              <circle cx="199" cy="111" r="105"/><circle cx="199" cy="111" r="96"/><circle cx="199" cy="111" r="87"/>
-              <circle cx="199" cy="111" r="78"/><circle cx="199" cy="111" r="69"/><circle cx="199" cy="111" r="60"/>
-              <circle cx="199" cy="111" r="51"/><circle cx="199" cy="111" r="42"/>
-            </g>
-            <circle cx="199" cy="111" r="30" fill="currentColor"/><circle cx="199" cy="111" r="5" fill="var(--bg)"/>
-          </svg>
-          <div class="eyebrow">Browser player</div>
-          <h1 id="web-title" tabindex="-1">Spotify Web<span>.</span></h1>
-          <p>Open mixes, playlists and podcasts on Spotify’s own site. No CleanPlay sign-in needed.</p>
-          <div class="web-target" id="web-selection" hidden>
-            <span><small id="web-kind"></small><strong id="web-name"></strong></span>
-            <button class="icon-btn" type="button" onclick="setWebSelection(null)" aria-label="Clear selection">×</button>
+        <form id="web-search" onsubmit="return submitWebSearch()">
+          <label class="visually-hidden" for="web-query">Search Spotify</label>
+          <div class="search-box"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0zM16 16l5 5"/></svg>
+            <input type="search" id="web-query" placeholder="Search or paste a Spotify link" maxlength="2048" autocomplete="off" enterkeyhint="search" oninput="this.setCustomValidity('')">
+            <button type="submit" aria-label="Search on Spotify"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7"/></svg></button>
           </div>
-          <p class="web-radio" id="web-radio" hidden>For similar songs, open this in Spotify and choose <strong>… → Go to Radio</strong> if available.</p>
-          <div class="web-actions">
-            <a class="btn-accent" id="web-open" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Open Spotify ↗</a>
-            <button class="btn-ghost" id="web-copy" type="button" onclick="copyWebLink()">Copy link</button>
-          </div>
-          <input class="web-address" id="web-address" aria-label="Spotify web address" readonly hidden onclick="this.select()">
-        </div>
-        <div class="browser-choice">
-          <label id="firefox-choice" class="switch-line" hidden>Open Spotify links in Firefox<input id="use-firefox" type="checkbox" role="switch" onchange="changeWebBrowser(this.checked)"></label>
-          <p id="browser-note">Spotify may show artwork. To hide images on iPhone, turn on <strong>Block Images</strong> in Firefox settings first.</p>
-        </div>
+        </form>
         <div class="web-shortcuts">
           <a data-web-route="/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3z"/></svg>Home</a>
           <a data-web-route="/collection/tracks" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 4 13C-4 4 7 0 12 6c5-6 16-2 8 7z"/></svg>Liked songs</a>
           <a data-web-route="/collection" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h3v16H3zm6 0h3v16H9zm6 1 3-1 4 15-3 1z"/></svg>Library</a>
         </div>
-        <form id="web-search" onsubmit="return submitWebSearch()">
-          <label class="web-heading" for="web-query">Search Spotify</label>
-          <div class="search-box">
-            <input type="search" id="web-query" placeholder="Music or Spotify link" maxlength="2048" autocomplete="off" enterkeyhint="search" oninput="this.setCustomValidity('')">
-            <button type="submit" aria-label="Search on Spotify">Go ↗</button>
-          </div>
+        <div class="browser-choice">
+          <label id="firefox-choice" class="switch-line" hidden>Open Spotify links in Firefox<input id="use-firefox" type="checkbox" role="switch" onchange="changeWebBrowser(this.checked)"></label>
+          <p id="browser-note">To hide artwork on iPhone, turn on <strong>Block Images</strong> in Firefox.</p>
+        </div>
+      </div>
+      <div class="web-shelf">
+        <div class="web-shelf-title"><h2 class="web-heading">Listen Later</h2><button type="button" class="btn-ghost" onclick="toggleLinkForm()" id="add-link" aria-expanded="false" aria-controls="link-form">+ Add link</button></div>
+        <p>Saved in this browser.</p>
+        <form id="link-form" hidden onsubmit="return saveWebLink()">
+          <label class="field"><span class="field-label">Track, album, artist or playlist link</span><input id="link-url" type="text" inputmode="url" required placeholder="https://open.spotify.com/…" maxlength="2048" autocomplete="off" oninput="this.setCustomValidity('')"></label>
+          <label class="field"><span class="field-label">Name for your list</span><input id="link-name" type="text" required maxlength="180" placeholder="e.g. Sunday playlist" oninput="this.setCustomValidity('')"></label>
+          <div class="saved-tools"><button class="btn-accent" type="submit">Save link</button><button class="btn-ghost" type="button" onclick="toggleLinkForm()">Cancel</button></div>
         </form>
+        <div class="field" id="web-filter-row" hidden><input type="search" aria-label="Filter saved music" id="web-filter" placeholder="Filter saved music" oninput="renderWebLibrary()"></div>
+        <div class="shelf-body">
+          <svg class="shelf-note line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 11h9M4 16h6M17 17V8l5-1M17 17a3 2.5 0 1 1-6 0 3 2.5 0 0 1 6 0"/></svg>
+          <div id="web-list"></div>
+        </div>
+        <div class="saved-tools"><button class="web-tool" type="button" onclick="document.getElementById('web-import').click()"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 15v5h16v-5"/></svg>Import list</button><input id="web-import" type="file" accept="application/json,.json" hidden onchange="importSavedBackup(this).then(renderWebLibrary)"><button class="web-tool" type="button" onclick="exportSavedBackup()"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v5h16v-5"/></svg>Export list</button><button class="web-tool" type="button" id="web-manage" aria-pressed="false" onclick="manageWebList()">Edit list</button></div>
+      </div>
+      <div class="web-options">
         <details class="web-help" id="autoplay-help">
           <summary>Let Spotify pick the next songs</summary>
           <p>In the Spotify desktop app, choose Profile → Settings → <strong>Autoplay</strong>. Turn it on for this account, including other devices if listed. Then start a song in Spotify Web.</p>
@@ -88,21 +150,9 @@
         </details>
         <div class="web-bookmark">
           <label class="switch-line">Start CleanPlay in web mode<input id="web-default" type="checkbox" role="switch" onchange="changeWebDefault(this)"></label>
-          <p>Skip the connected player on this browser’s next launch. Your sign-in stays saved.</p>
+          <p>Your saved sign-in won’t change.</p>
           <a id="web-bookmark" href="./?web" target="_blank" rel="noopener noreferrer" hidden>Open web-only view ↗</a>
         </div>
-      </div>
-      <div class="web-shelf">
-        <div class="web-shelf-title"><h2 class="web-heading">Listen Later</h2><button type="button" class="btn-ghost" onclick="toggleLinkForm()" id="add-link" aria-expanded="false" aria-controls="link-form">+ Add link</button></div>
-        <p>Saved in this browser. Tap a title to open it on Spotify.</p>
-        <form id="link-form" hidden onsubmit="return saveWebLink()">
-          <label class="field"><span class="field-label">Track, album, artist or playlist link</span><input id="link-url" type="text" inputmode="url" required placeholder="https://open.spotify.com/…" maxlength="2048" autocomplete="off" oninput="this.setCustomValidity('')"></label>
-          <label class="field"><span class="field-label">Name for your list</span><input id="link-name" type="text" required maxlength="180" placeholder="e.g. Sunday playlist" oninput="this.setCustomValidity('')"></label>
-          <div class="saved-tools"><button class="btn-accent" type="submit">Save link</button><button class="btn-ghost" type="button" onclick="toggleLinkForm()">Cancel</button></div>
-        </form>
-        <div class="field" id="web-filter-row" hidden><input type="search" aria-label="Filter saved music" id="web-filter" placeholder="Filter saved music" oninput="renderWebLibrary()"></div>
-        <div id="web-list"></div>
-        <div class="saved-tools"><button class="web-tool" type="button" onclick="document.getElementById('web-import').click()">Import list</button><input id="web-import" type="file" accept="application/json,.json" hidden onchange="importSavedBackup(this).then(renderWebLibrary)"><button class="web-tool" type="button" onclick="exportSavedBackup()">Export list</button><button class="web-tool" type="button" id="web-manage" aria-pressed="false" onclick="manageWebList()">Edit list</button></div>
       </div>
     </div>
   </div>
@@ -152,9 +202,9 @@
 
 <div class="app" id="app">
   <header class="header">
-    <div class="brand-group"><div class="header-brand">CleanPlay<span style="color:var(--accent)">.</span></div><span class="brand-note">Less to look at. More to hear.</span></div>
+    <div class="brand-group"><div class="header-brand"><svg aria-hidden="true" class="brand-mark"><use href="#mark"/></svg>CleanPlay</div></div>
     <div class="header-status">
-      <button class="status-chip" type="button" onclick="switchView('settings')" aria-label="Open connection settings">
+      <button class="status-chip" type="button" onclick="switchView('settings')"><span class="visually-hidden">Open connection settings. </span>
         <span class="status-dot" id="status-dot" aria-hidden="true"></span>
         <span class="status-text" id="connection-status" role="status" aria-live="polite">Connecting</span>
       </button>
@@ -185,14 +235,14 @@
       <button class="tab tab-settings" data-view="settings" onclick="switchView('settings')">
         <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg><span class="tab-label">Settings</span>
       </button>
-      <div class="nav-footer" aria-hidden="true">CleanPlay<br>Text only</div>
     </nav>
     <div class="view-shell" style="flex:1;display:flex;flex-direction:column;min-width:0">
       <section class="view" id="view-web" aria-label="Spotify Web"></section>
       <section class="view active" id="view-now-playing">
         <div class="listening-grid"><div class="player-pane">
+        <svg aria-hidden="true" class="ribbon"><use href="#ribbon"/></svg>
         <div class="np-container">
-          <h1 class="np-label">Now Playing<span class="eq" id="np-eq"><i></i><i></i><i></i></span></h1>
+          <h1 class="np-label">Now playing<span class="eq" id="np-eq"><i></i><i></i><i></i></span></h1>
           <div id="np-loading" style="text-align:center;padding:40px 0;color:var(--muted);font-family:var(--mono);font-size:12px;letter-spacing:2px;text-transform:uppercase"><span class="spinner"></span>Connecting…</div>
           <div id="np-idle" class="np-idle" style="display:none">
             <h2>Find your next<br>favourite.</h2>
@@ -229,12 +279,12 @@
           <button class="ctrl" id="btn-repeat" onclick="toggleRepeat()" title="Repeat"><svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg></button>
         </div>
         <div class="volume-row">
-          <span class="vol-label">VOL</span>
+          <span class="vol-label"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3z M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></span>
           <input type="range" id="volume-slider" min="0" max="100" value="80" oninput="setVolume(this.value)" disabled aria-label="Volume unavailable until Spotify connects">
           <span class="vol-pct" id="vol-pct">80</span>
         </div>
         </div><aside class="listening-aside">
-        <div class="device-card"><div class="eyebrow">Listening on</div><div class="device-bar">
+        <div class="device-card"><div class="eyebrow"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 17h2"/></svg>Listening on</div><div class="device-bar">
           <span id="device-info">— no device —</span>
           <span class="device-actions"><button onclick="playHere()" title="Use this browser as the playback device">This device</button><button onclick="openModal('devices')">Change</button></span>
         </div></div>
@@ -250,41 +300,41 @@
       </section>
       <section class="view" id="view-search">
         <div class="view-header">
-          <h1 class="view-title">Search<span>.</span></h1>
-          <div class="search-box">
+          <h1 class="view-title">Search</h1>
+          <div class="search-box"><svg class="line-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0zM16 16l5 5"/></svg>
             <input type="search" id="search-input" aria-label="Search music" placeholder="Music or Spotify link" maxlength="2048" enterkeyhint="search" onkeydown="if(event.key==='Enter')doSearch()">
             <button onclick="doSearch()">Search</button>
           </div>
-          <div class="search-filters">
-            <button class="filter-pill active" data-filter="track" onclick="setSearchFilter('track')">Tracks</button>
-            <button class="filter-pill" data-filter="artist" onclick="setSearchFilter('artist')">Artists</button>
-            <button class="filter-pill" data-filter="album" onclick="setSearchFilter('album')">Albums</button>
-            <button class="filter-pill" data-filter="playlist" onclick="setSearchFilter('playlist')">Playlists</button>
+          <div class="search-filters" role="group" aria-label="Search category">
+            <button class="filter-pill active" aria-pressed="true" data-filter="track" onclick="setSearchFilter('track')">Tracks</button>
+            <button class="filter-pill" aria-pressed="false" data-filter="artist" onclick="setSearchFilter('artist')">Artists</button>
+            <button class="filter-pill" aria-pressed="false" data-filter="album" onclick="setSearchFilter('album')">Albums</button>
+            <button class="filter-pill" aria-pressed="false" data-filter="playlist" onclick="setSearchFilter('playlist')">Playlists</button>
           </div>
           <button class="web-tool" type="button" onclick="searchOnWeb()">Search on Spotify Web ↗</button>
           <div class="search-history" id="search-history"></div>
         </div>
-        <div id="search-results"><div class="empty">Start with a name. Discover where it takes you.</div></div>
+        <div id="search-results"><div class="empty">Search for a track, artist, album or playlist.</div></div>
       </section>
       <section class="view" id="view-library">
-        <div class="view-header"><div class="eyebrow">Worth coming back to</div><h1 class="view-title">Listen Later<span style="color:var(--accent)">.</span></h1></div>
+        <div class="view-header"><h1 class="view-title">Listen Later</h1></div>
         <div class="saved-toolbar">
-          <p class="saved-intro">Your own small collection. Kept in this browser, separate from your Spotify library.</p>
+          <p class="saved-intro">Saved in this browser, separate from your Spotify library.</p>
           <div class="saved-tools"><button class="btn-ghost" type="button" onclick="exportSavedBackup()">Export list</button><button class="btn-ghost" type="button" onclick="document.getElementById('saved-import').click()">Import list</button><input id="saved-import" type="file" accept="application/json,.json" hidden onchange="importSavedBackup(this)"></div>
-          <p class="settings-detail" style="margin-top:10px">Changing browsers? Export here, then import there. No account credentials are included.</p>
+          <p class="settings-detail" style="margin-top:10px">To switch browsers, export your list here and import it there.</p>
           <div class="saved-filters" role="group" aria-label="Filter Listen Later">
-            <button class="saved-filter active" data-saved-filter="all" onclick="setSavedFilter('all')">All</button>
-            <button class="saved-filter" data-saved-filter="track" onclick="setSavedFilter('track')">Tracks</button>
-            <button class="saved-filter" data-saved-filter="album" onclick="setSavedFilter('album')">Albums</button>
-            <button class="saved-filter" data-saved-filter="artist" onclick="setSavedFilter('artist')">Artists</button>
-            <button class="saved-filter" data-saved-filter="playlist" onclick="setSavedFilter('playlist')">Playlists</button>
+            <button class="saved-filter active" aria-pressed="true" data-saved-filter="all" onclick="setSavedFilter('all')">All</button>
+            <button class="saved-filter" aria-pressed="false" data-saved-filter="track" onclick="setSavedFilter('track')">Tracks</button>
+            <button class="saved-filter" aria-pressed="false" data-saved-filter="album" onclick="setSavedFilter('album')">Albums</button>
+            <button class="saved-filter" aria-pressed="false" data-saved-filter="artist" onclick="setSavedFilter('artist')">Artists</button>
+            <button class="saved-filter" aria-pressed="false" data-saved-filter="playlist" onclick="setSavedFilter('playlist')">Playlists</button>
           </div>
         </div>
         <div id="saved-local-list"></div>
         <details class="library-panel" id="spotify-library-panel" ontoggle="if(this.open)loadSpotifyLibrary()"><summary>Explore your Spotify library</summary><p>Recently played, liked songs and playlists. Loaded only when you open this section.</p><div id="library-list"></div></details>
       </section>
       <section class="view" id="view-queue">
-        <div class="view-header"><div class="eyebrow">Let the music unfold</div><h1 class="view-title">Up next.</h1><p class="view-subtitle">Songs lined up in Spotify. Tap a song to play from there.</p></div>
+        <div class="view-header"><h1 class="view-title">Up next</h1><p class="view-subtitle">Songs lined up in Spotify. Tap a song to play from there.</p></div>
         <div id="queue-list"><div class="empty"><div class="empty-art">·</div>queue is empty</div></div>
       </section>
       <section class="view" id="view-detail">
@@ -301,7 +351,7 @@
         <div id="detail-list"><div class="empty"><span class="spinner"></span>loading…</div></div>
       </section>
       <section class="view" id="view-settings">
-        <div class="view-header"><div class="eyebrow">Make yourself at home</div><h1 class="view-title">Settings.</h1><p class="view-subtitle">Playback, your connection, and a little peace of mind.</p></div>
+        <div class="view-header"><h1 class="view-title">Settings</h1></div>
         <details class="help-details" id="safari-help"><summary>iPhone: keep the next song playing while locked</summary><p>Safari worked better than the standalone home-screen app in your lock-screen tests. You can still keep a home-screen shortcut:</p><ol><li>Open CleanPlay in Safari.</li><li>Choose Share → Add to Home Screen.</li><li>Switch <strong>Open as Web App</strong> off, then add the shortcut. Use Safari as your default browser.</li></ol><p>Keep the old icon until your saved list is exported. Safari may need its own sign-in and an import of your Listen Later list. This changes how the shortcut opens; it is not a guaranteed fix for every iOS background issue.</p><button class="btn-ghost" type="button" onclick="copyCleanPlayLink()">Copy CleanPlay link</button><p><a href="https://webkit.org/blog/17333/webkit-features-in-safari-26-0/#every-site-can-be-a-web-app-on-ios-and-ipados" target="_blank" rel="noopener noreferrer">Apple / WebKit shortcut guidance ↗</a></p></details>
         <div>
           <div class="settings-row">
@@ -342,14 +392,14 @@
             <div class="settings-info"><div class="settings-label">Lyrics privacy</div><div class="settings-detail">Lyrics are opt-in. Opening Lyrics sends the current title, artist, album, and duration to LRCLIB; nothing is sent while Lyrics stays closed.</div></div>
           </div>
           <div class="settings-row">
-            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.1.0 - text only</div></div>
+            <div class="settings-info"><div class="settings-label">About</div><div class="settings-detail">CleanPlay - v4.2.0 - text only</div></div>
           </div>
         </div>
       </section>
     </div>
   </div>
   <div class="mini-player" id="mini-player" hidden aria-label="Playback controls">
-    <button class="mini-info" type="button" onclick="switchView('now-playing')" aria-label="Open Now Playing"><span class="mini-title" id="mini-title"></span><span class="mini-artist" id="mini-artist"></span></button>
+    <button class="mini-info" type="button" onclick="switchView('now-playing')"><span class="visually-hidden">Open Now Playing. </span><span class="mini-title" id="mini-title"></span><span class="mini-artist" id="mini-artist"></span></button>
     <button class="ctrl primary" id="mini-play" type="button" onclick="togglePlay()" aria-label="Play"><svg id="mini-play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
     <button class="ctrl" type="button" onclick="nextTrack()" aria-label="Next track"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 14.5 12 6 6v12zM16 6v12h2V6h-2z"/></svg></button>
   </div>
@@ -389,7 +439,7 @@ window.onSpotifyWebPlaybackSDKReady = function(){
 <script src="./library-backup.js"></script>
 <script>
 'use strict';
-const APP_VERSION = '4.1.0';
+const APP_VERSION = '4.2.0';
 const WEB_ONLY = isWebOnlyLaunch(window.location.search);
 const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];
 // Spotify's Web Playback SDK requires user-read-email together with streaming and
@@ -596,7 +646,7 @@ function updateNowPlaying(data){
   document.getElementById('np-info').style.display='block';
   const trackEl = document.getElementById('np-track');
   trackEl.textContent = track.name;
-  trackEl.className = 'np-track' + (track.name.length<30?' italic':'');
+  trackEl.className = track.name.length>46?'np-track lengthy':'np-track';
   // Artist names are tappable → artist detail. Episodes have no .artists; show the podcast name.
   const artistEl = document.getElementById('np-artist');
   const artists = track.artists||[];
@@ -735,7 +785,15 @@ function formatTime(ms){if(!ms||ms<0)return '0:00';const s=Math.floor(ms/1000);r
 
 // Drag-to-seek (pointer events cover mouse + touch; replaces the old click-only seek)
 
-function setSearchFilter(filter){state.searchFilter=filter;document.querySelectorAll('.filter-pill').forEach(p=>p.classList.toggle('active',p.dataset.filter===filter));return doSearch();}
+function setSearchFilter(filter){
+  state.searchFilter=filter;
+  document.querySelectorAll('.filter-pill').forEach(button=>{
+    const selected=button.dataset.filter===filter;
+    button.classList.toggle('active',selected);
+    button.setAttribute('aria-pressed',String(selected));
+  });
+  return doSearch();
+}
 
 // ════ SEARCH HISTORY (last 8 queries, localStorage) ════
 function saveSearchTerm(q){
@@ -752,7 +810,7 @@ function renderSearchHistory(){
   if(!el) return;
   let h=[]; try{ h = JSON.parse(localStorage.getItem(KEYS.searchHistory)||'[]'); }catch{}
   el.innerHTML = h.length
-    ? '<span class="sh-label">recent</span>'+h.map(q=>`<button class="sh-chip" onclick="searchFromHistory('${escapeAttr(q)}')">${escapeHtml(q)}</button>`).join('')+'<button class="sh-clear" onclick="clearSearchHistory()" title="Clear history">×</button>'
+    ? '<span class="sh-label">Recent</span>'+h.map(q=>`<button class="sh-chip" onclick="searchFromHistory('${escapeAttr(q)}')">${escapeHtml(q)}</button>`).join('')+'<button class="sh-clear" onclick="clearSearchHistory()" title="Clear history">×</button>'
     : '';
 }
 function searchFromHistory(q){document.getElementById('search-input').value=q;doSearch();}
@@ -848,7 +906,7 @@ function renderTrackItem(t,i,contextUri,extraBadgeHtml,clickJs,libraryKey){
   const click = clickJs || (ctx ? `playUriInContext('${escapeAttr(t.uri)}','${escapeAttr(ctx)}')` :
     `playUri('${escapeAttr(t.uri)}',null,'${escapeAttr(albumUri)}','${escapeAttr(libraryKey)}',${i})`);
   const badge = extraBadgeHtml || '';
-  return `<div class="item"><button class="item-main" type="button" onclick="${click}" aria-label="Play ${escapeHtml(t.name)}"><span class="item-num" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><span class="item-content"><span class="item-title">${escapeHtml(t.name)}${t.explicit?'<span class="np-explicit">E</span>':''}${badge}</span><span class="item-subtitle">${escapeHtml((t.artists||[]).map(a=>a.name).join(', '))}</span><span class="item-meta">${escapeHtml(t.album?.name||'')}</span></span></button>${trackActionsHtml(t)}<span class="item-duration">${formatTime(t.duration_ms)}</span></div>`;
+  return `<div class="item"><button class="item-main" type="button" onclick="${click}"><span class="visually-hidden">Play </span><span class="item-num" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><span class="item-content"><span class="item-title">${escapeHtml(t.name)}${t.explicit?'<span class="np-explicit">E</span>':''}${badge}</span><span class="item-subtitle">${escapeHtml((t.artists||[]).map(a=>a.name).join(', '))}</span><span class="item-meta">${escapeHtml(t.album?.name||'')}</span></span></button>${trackActionsHtml(t)}<span class="item-duration">${formatTime(t.duration_ms)}</span></div>`;
 }
 function escapeAttr(s){return String(s||'').replace(/&/g,'&amp;').replace(/\\/g,'\\\\').replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029').replace(/'/g,"\\'").replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 
@@ -1197,7 +1255,7 @@ function setupWebHub(){
   state.useFirefox=canOfferFirefox&&preferred;
   document.getElementById('firefox-choice').hidden=!canOfferFirefox;
   document.getElementById('use-firefox').checked=state.useFirefox;
-  if(ios)document.getElementById('browser-note').textContent='Spotify may show artwork. In Firefox, turn on Settings → Block Images before opening links.';
+  if(ios)document.getElementById('browser-note').textContent='To hide artwork, turn on Block Images in Firefox settings.';
   setWebSelection(null);
   renderWebLibrary();
 }
@@ -1320,7 +1378,7 @@ function renderWebLibrary(){
   if(!matches.length){
     const empty=document.createElement('p');
     empty.className='shelf-empty';
-    empty.textContent=q?'No saved items match.':'Paste a Spotify link or import a CleanPlay list to get started.';
+    empty.textContent=q?'No saved items match.':'Add a Spotify link to save music for later.';
     list.appendChild(empty);
   }
   for(const item of matches){
@@ -1496,7 +1554,7 @@ async function refreshUpNext(){
     const artist = escapeHtml((t.artists||[]).map(a=>a.name).join(', '));
     const dur = formatTime(t.duration_ms);
     const onclick = t?.uri ? `playQueueFrom(${i})` : '';
-    return `<button type="button" class="${cls}" onclick="${onclick}" ${t?.uri ? '' : 'disabled'} aria-label="Play ${title}"><span class="up-next-num" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><span class="up-next-info"><span class="up-next-track">${title}</span><span class="up-next-artist">${artist}</span></span><span class="up-next-dur">${dur}</span></button>`;
+    return `<button type="button" class="${cls}" onclick="${onclick}" ${t?.uri ? '' : 'disabled'}><span class="visually-hidden">Play </span><span class="up-next-num" aria-hidden="true">${String(i+1).padStart(2,'0')}</span><span class="up-next-info"><span class="up-next-track">${title}</span><span class="up-next-artist">${artist}</span></span><span class="up-next-dur">${dur}</span></button>`;
   }).join('');
   sec.style.display = 'block';
 }
@@ -3502,22 +3560,26 @@ function trackActionsHtml(track){
 function renderArtistItem(artist,index){
   if(!artist?.uri)return '';
   const item=savedItemFromEntity(artist,'artist');
-  return '<div class="item"><button class="item-main" type="button" onclick="openDetail(\'artist\',\''+escapeAttr(artist.id)+'\',\''+escapeAttr(artist.name)+'\',\''+escapeAttr(artist.uri)+'\')" aria-label="Open artist '+escapeHtml(artist.name)+'"><span class="item-num" aria-hidden="true">'+String(index+1).padStart(2,'0')+'</span><span class="item-content"><span class="item-title italic">'+escapeHtml(artist.name)+'</span><span class="item-subtitle">'+escapeHtml((artist.genres||[]).slice(0,3).join(' - ')||'Artist')+'</span><span class="item-meta">'+(artist.followers&&artist.followers.total?escapeHtml(artist.followers.total.toLocaleString())+' followers':'')+'</span></span></button><div class="item-actions">'+savedActionButton(item)+'</div></div>';
+  return '<div class="item"><button class="item-main" type="button" onclick="openDetail(\'artist\',\''+escapeAttr(artist.id)+'\',\''+escapeAttr(artist.name)+'\',\''+escapeAttr(artist.uri)+'\')"><span class="visually-hidden">Open artist </span><span class="item-num" aria-hidden="true">'+String(index+1).padStart(2,'0')+'</span><span class="item-content"><span class="item-title italic">'+escapeHtml(artist.name)+'</span><span class="item-subtitle">'+escapeHtml((artist.genres||[]).slice(0,3).join(' - ')||'Artist')+'</span><span class="item-meta">'+(artist.followers&&artist.followers.total?escapeHtml(artist.followers.total.toLocaleString())+' followers':'')+'</span></span></button><div class="item-actions">'+savedActionButton(item)+'</div></div>';
 }
 function renderAlbumItem(album,index){
   if(!album?.uri)return '';
   const item=savedItemFromEntity(album,'album');
-  return '<div class="item"><button class="item-main" type="button" onclick="openDetail(\'album\',\''+escapeAttr(album.id)+'\',\''+escapeAttr(album.name)+'\',\''+escapeAttr(album.uri)+'\')" aria-label="Open album '+escapeHtml(album.name)+'"><span class="item-num" aria-hidden="true">'+String(index+1).padStart(2,'0')+'</span><span class="item-content"><span class="item-title italic">'+escapeHtml(album.name)+'</span><span class="item-subtitle">'+escapeHtml((album.artists||[]).map(function(a){return a.name;}).join(', '))+'</span><span class="item-meta">'+escapeHtml([album.album_type,album.total_tracks?album.total_tracks+' tracks':'',album.release_date&&album.release_date.slice(0,4)].filter(Boolean).join(' - '))+'</span></span></button><div class="item-actions">'+savedActionButton(item)+'</div></div>';
+  return '<div class="item"><button class="item-main" type="button" onclick="openDetail(\'album\',\''+escapeAttr(album.id)+'\',\''+escapeAttr(album.name)+'\',\''+escapeAttr(album.uri)+'\')"><span class="visually-hidden">Open album </span><span class="item-num" aria-hidden="true">'+String(index+1).padStart(2,'0')+'</span><span class="item-content"><span class="item-title italic">'+escapeHtml(album.name)+'</span><span class="item-subtitle">'+escapeHtml((album.artists||[]).map(function(a){return a.name;}).join(', '))+'</span><span class="item-meta">'+escapeHtml([album.album_type,album.total_tracks?album.total_tracks+' tracks':'',album.release_date&&album.release_date.slice(0,4)].filter(Boolean).join(' - '))+'</span></span></button><div class="item-actions">'+savedActionButton(item)+'</div></div>';
 }
 function renderPlaylistItem(playlist,index){
   if(!playlist?.uri)return '';
   const item=savedItemFromEntity(playlist,'playlist');
   const total=playlist.items?.total??playlist.tracks?.total??0;
-  return '<div class="item"><button class="item-main" type="button" onclick="openDetail(\'playlist\',\''+escapeAttr(playlist.id)+'\',\''+escapeAttr(playlist.name)+'\',\''+escapeAttr(playlist.uri)+'\')" aria-label="Open playlist '+escapeHtml(playlist.name)+'"><span class="item-num" aria-hidden="true">'+String(index+1).padStart(2,'0')+'</span><span class="item-content"><span class="item-title italic">'+escapeHtml(playlist.name)+'</span><span class="item-subtitle">'+escapeHtml(playlist.owner&&playlist.owner.display_name||'')+'</span><span class="item-meta">'+escapeHtml(String(total))+' tracks</span></span></button><div class="item-actions">'+savedActionButton(item)+'</div></div>';
+  return '<div class="item"><button class="item-main" type="button" onclick="openDetail(\'playlist\',\''+escapeAttr(playlist.id)+'\',\''+escapeAttr(playlist.name)+'\',\''+escapeAttr(playlist.uri)+'\')"><span class="visually-hidden">Open playlist </span><span class="item-num" aria-hidden="true">'+String(index+1).padStart(2,'0')+'</span><span class="item-content"><span class="item-title italic">'+escapeHtml(playlist.name)+'</span><span class="item-subtitle">'+escapeHtml(playlist.owner&&playlist.owner.display_name||'')+'</span><span class="item-meta">'+escapeHtml(String(total))+' tracks</span></span></button><div class="item-actions">'+savedActionButton(item)+'</div></div>';
 }
 function setSavedFilter(filter){
   state.savedFilter=['all','track','album','artist','playlist'].includes(filter)?filter:'all';
-  document.querySelectorAll('[data-saved-filter]').forEach(function(button){button.classList.toggle('active',button.dataset.savedFilter===state.savedFilter);});
+  document.querySelectorAll('[data-saved-filter]').forEach(button=>{
+    const selected=button.dataset.savedFilter===state.savedFilter;
+    button.classList.toggle('active',selected);
+    button.setAttribute('aria-pressed',String(selected));
+  });
   renderSavedLibrary();
 }
 function openSavedItem(uri,play=false){
@@ -3542,7 +3604,7 @@ function renderSavedLibrary(){
     const heading=type==='track'?'Tracks':type==='album'?'Albums':type==='artist'?'Artists':'Playlists';
     html+='<div class="list-section"><div class="list-section-title">'+heading+' <span class="list-section-count">'+group.length+'</span></div></div>';
     html+=group.map(function(item,index){
-      return '<div class="item"><button class="item-main" type="button" onclick="openSavedItem(\''+item.uri+'\')" aria-label="'+(item.type==='track'?'Play ':'Open '+item.type+' ')+escapeHtml(item.name)+'"><span class="item-num" aria-hidden="true">'+String(index+1).padStart(2,'0')+'</span><span class="item-content"><span class="item-title '+(item.type==='track'?'':'italic')+'">'+escapeHtml(item.name)+'</span><span class="item-subtitle">'+escapeHtml(item.subtitle)+'</span><span class="item-meta">'+escapeHtml(item.meta||item.type)+'</span></span></button><div class="item-actions"><button class="icon-btn" type="button" onclick="playSavedItem(\''+item.uri+'\',event)" aria-label="Play '+escapeHtml(item.name)+'">&#9654;</button><button class="icon-btn item-remove" type="button" onclick="removeSaved(\''+item.type+'\',\''+item.uri+'\',event)" aria-label="Remove '+escapeHtml(item.name)+' from Listen Later">&times;</button></div></div>';
+      return '<div class="item"><button class="item-main" type="button" onclick="openSavedItem(\''+item.uri+'\')"><span class="visually-hidden">'+(item.type==='track'?'Play ':'Open '+item.type+' ')+'</span><span class="item-num" aria-hidden="true">'+String(index+1).padStart(2,'0')+'</span><span class="item-content"><span class="item-title '+(item.type==='track'?'':'italic')+'">'+escapeHtml(item.name)+'</span><span class="item-subtitle">'+escapeHtml(item.subtitle)+'</span><span class="item-meta">'+escapeHtml(item.meta||item.type)+'</span></span></button><div class="item-actions"><button class="icon-btn" type="button" onclick="playSavedItem(\''+item.uri+'\',event)" aria-label="Play '+escapeHtml(item.name)+'">&#9654;</button><button class="icon-btn item-remove" type="button" onclick="removeSaved(\''+item.type+'\',\''+item.uri+'\',event)" aria-label="Remove '+escapeHtml(item.name)+' from Listen Later">&times;</button></div></div>';
     }).join('');
   });
   host.innerHTML=html;

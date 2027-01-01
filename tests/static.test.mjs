@@ -78,8 +78,21 @@ test('the document owns page scrolling without a body scroll-chain trap', () => 
 
 test('redesign assets are included in the offline shell', () => {
   const metadata = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  for (const asset of ['app.css?v=' + metadata.version, 'library-backup.js']) {
+  for (const asset of ['app.css?v=' + metadata.version, 'library-backup.js', 'fonts/manrope-latin.woff2']) {
     assert.ok(html.includes('./' + asset));
     assert.ok(serviceWorker.includes("new URL('" + asset + "', SCOPE_URL)"));
   }
+});
+
+test('web and player share local type, the theme and unique HTML controls', () => {
+  const shell = html.split('<script')[0];
+  const ids = Array.from(shell.matchAll(/\bid="([^"]+)"/g), m => m[1]);
+  assert.ok(ids.includes('web-query') && ids.includes('np-track'));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(html.includes(`<meta name="theme-color" content="${manifest.theme_color}">`));
+  assert.ok(css.includes('--bg:' + manifest.background_color));
+  assert.match(css, /prefers-reduced-motion:reduce/);
+  assert.doesNotMatch(css, /@import|url\(["']?https?:/);
+  assert.ok(css.includes('./fonts/manrope-latin.woff2'));
+  assert.equal(readFileSync(new URL('../fonts/manrope-latin.woff2', import.meta.url)).toString('ascii', 0, 4), 'wOF2');
 });

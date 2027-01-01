@@ -2,7 +2,7 @@
 
 > Personal, text-only Spotify control. The app never renders album art or artist imagery.
 
-This document describes the v4.1.0 architecture and the constraints future changes must preserve.
+This document describes the v4.2.0 architecture and the constraints future changes must preserve.
 
 ## Deployment
 
@@ -55,6 +55,7 @@ library-backup.js      Pure, bounded text-only Listen Later portability helpers
 manifest.webmanifest   PWA identity, display mode, theme, and icons
 sw.js                  Versioned app-shell service worker
 icons/                 CleanPlay SVG and PNG install icons
+fonts/                 Local Manrope Latin variable font and SIL Open Font License
 README.md              Public overview and setup
 PROJECT.md             Maintenance reference
 ```
@@ -77,7 +78,7 @@ References:
 
 The service worker provides an offline **shell**, not offline Spotify:
 
-- Install precaches only the exact same-origin shell allowlist: root/index, `app.css`, `library-backup.js`, manifest, and CleanPlay icons.
+- Install precaches only the exact same-origin shell allowlist: root/index, `app.css`, `library-backup.js`, manifest, local Manrope font, and CleanPlay icons.
 - Navigations are network-first and fall back to canonical cached `index.html`.
 - Listed static shell assets are cache-first.
 - Cross-origin Spotify/SDK/LRCLIB traffic is never intercepted or cached.
@@ -324,3 +325,4 @@ A generic iOS wrapper around this web player has no demonstrated guarantee again
 17. **v4.0** - separates and substantially revises the responsive UI, adds a cross-view mini-player and safe Listen Later file portability, defers optional Spotify-library requests, improves keyboard/modal/search behavior, documents the user-confirmed Safari shortcut direction, removes time-based/hidden-only SDK retirement, keeps pause free of activation/transfer, and discards stale recovery snapshots once real continued playback is confirmed. Physical iPhone background behavior remains a separate verification requirement.
 18. **v4.0.6** - offers an explicit Reload player fallback after completed local start recovery still returns `404`, preserves the exact playback selection and queue/position in a validated one-shot per-tab handoff, and requires a fresh Play tap after reload. No automatic reload or startup autoplay is introduced; the cause of the observed same-page recovery failure remains unproven.
 19. **v4.1.0** - adds the web-only entry, iOS Firefox links, local link saving, connected browsing with paging, album and list continuation and queue refresh fixes.
+20. **v4.2.0** - refreshes web and connected screens, adds a shared waveform icon and larger touch controls, and uses the same local font offline. The Latin variable subset comes from @fontsource-variable/manrope 6.0.1 under the SIL Open Font License in fonts/OFL.txt. The decorative ribbon and logo are inline vectors. No media artwork or external font requests are required.

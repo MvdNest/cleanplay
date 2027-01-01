@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title description">
   <title id="title">CleanPlay</title>
-  <desc id="description">A gold C monogram on a charcoal background.</desc>
-  <rect width="512" height="512" fill="#0d0d0e"/>
-  <circle cx="256" cy="256" r="214" fill="#131312" stroke="#2a2a30" stroke-width="4"/>
-  <path
-    d="M355 166 C329 139 296 124 257 124 C181 124 125 180 125 256 C125 332 181 388 257 388 C296 388 329 373 355 346"
-    fill="none"
-    stroke="#d4a449"
-    stroke-width="54"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
+  <desc id="description">Five slanted waveform bars in lilac, pink and peach on a midnight background.</desc>
+  <defs>
+    <linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="-156" x2="156">
+      <stop stop-color="#ab97ff"/>
+      <stop offset=".5" stop-color="#f296cf"/>
+      <stop offset="1" stop-color="#ffb98a"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#101019"/>
+  <path transform="translate(256 256) skewX(-9)"
+    d="M-132 -38V38 M-66 -97V97 M0 -145V145 M66 -82V82 M132 -56V56"
+    fill="none" stroke="url(#wave)" stroke-width="48" stroke-linecap="round"/>
 </svg>
