@@ -1,0 +1,4 @@
+/dist/
+/ios/Resources/CleanPlay.html
+*.xcuserstate
+.DS_Store

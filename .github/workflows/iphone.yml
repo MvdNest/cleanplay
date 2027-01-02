@@ -1,0 +1,63 @@
+name: CleanPlay iPhone
+on:
+  push:
+    branches: [ios-sideload]
+    paths: ['ios/**', '.github/workflows/iphone.yml', 'index.html', 'app.css', '*.js', 'icons/**', 'fonts/**']
+permissions:
+  contents: read
+concurrency:
+  group: cleanplay-iphone
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Choose Xcode
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re
+          apps = [p for p in Path('/Applications').glob('Xcode_26*.app') if re.fullmatch(r'Xcode_26(\.\d+)*\.app',p.name)]
+          if apps:
+              xcode = max(apps,key=lambda p:tuple(map(int,re.findall(r'\d+',p.name))))
+              with open(os.environ['GITHUB_ENV'],'a') as env:
+                  print(f'DEVELOPER_DIR={xcode}/Contents/Developer',file=env)
+          PY
+      - name: Prepare local interface and check sign-in
+        run: |
+          xcodebuild -version
+          node ios/make-shell.mjs
+          xcrun swiftc ios/Sources/Login.swift ios/Tests/main.swift -o "$RUNNER_TEMP/login-check"
+          "$RUNNER_TEMP/login-check"
+      - name: Build unsigned device package
+        run: |
+          bash ios/build.sh
+          cd dist
+          shasum -a 256 CleanPlay.ipa | tee CleanPlay.sha256
+      - name: Save unsigned iPhone build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CleanPlay-iPhone
+          path: |
+            dist/CleanPlay.ipa
+            dist/CleanPlay.sha256
+          if-no-files-found: error
+          retention-days: 14
+      - name: Launch on an iPhone simulator
+        run: |
+          bash ios/build.sh --simulator
+          bash ios/smoke.sh
+      - name: Save simulator evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Simulator
+          path: |
+            dist/Simulator.png
+            dist/Smoke.json
+          if-no-files-found: ignore
+          retention-days: 7
