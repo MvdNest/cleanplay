@@ -46,7 +46,7 @@ section('        <details class="help-details" id="safari-help"','        <div>\
           <p id="phone-media-check"></p>
         </details>
 `);
-change('CleanPlay - v4.8.1 - no album art','CleanPlay for iPhone · 1.1 · Player 4.8.1');
+change('CleanPlay - v4.8.1 - no album art','CleanPlay for iPhone · 1.2 · Player 4.8.1');
 section('async function copyCleanPlayLink(){','async function importSavedBackup(input){',`async function exportSavedBackup(){
   try{
     const data=CleanPlayBackup.serialize(readSavedLibrary());
@@ -69,6 +69,16 @@ change("  window.location.reload();","  window.webkit.messageHandlers.cleanplay.
 section('function registerServiceWorker(){',"window.addEventListener('DOMContentLoaded',async()=>{");
 change("  registerServiceWorker();",`  document.getElementById('phone-media-check').textContent=
     typeof navigator.requestMediaKeySystemAccess==='function'?'Protected playback API detected.':'Protected playback API unavailable on this device.';`);
+change('function updateMediaSession(data){',read('ios/phone-clock.js')+'\nfunction updateMediaSession(data){');
+change('  state.mediaClock=item?.uri&&', '  sendPhoneClock(title,duration,position,data?.is_playing);\n  state.mediaClock=item?.uri&&');
+for(const hook of ['function disconnectWebPlayer(){','function invalidateSdkDevice(reason,reportedId){']){
+  change(hook,hook+'\n  sendPhoneClock();');
+}
+change('function setPreferredTarget(kind,deviceId){', "function setPreferredTarget(kind,deviceId){\n  if(kind!=='here')sendPhoneClock();");
+change("document.addEventListener('visibilitychange',function(){",
+       "document.addEventListener('visibilitychange',function(){\n  refreshPhoneClock().catch(()=>{});");
+change('    state._lastSdkPlayingPosition=laterPosition;',
+       '    state._lastSdkPlayingPosition=laterPosition;\n    if(activeMediaClock()?.item.uri===uri)publishSdkMetadata(later);');
 change('enableMediaSession:false, // Keep CleanPlay responsible for text-only metadata.',"enableMediaSession:true, // The native image rule is installed before loading this page.");
 change("name:'CleanPlay - this device',","name:'CleanPlay iPhone',");
 change("window.addEventListener('DOMContentLoaded',async()=>{",`window.addEventListener('DOMContentLoaded',async()=>{

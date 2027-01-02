@@ -46,6 +46,8 @@ function loadFunctions(context, names) {
   const dependencies = names.includes('togglePlay') ? ['localPlaybackNeedsStart', 'playbackControlIsPlaying'] : [];
   if(names.some(name => ['executePlayerCommand','preparePlaybackIntent','playerCommand','setPreferredTarget','clearAuthTokens','nextTrack','prevTrack'].includes(name)))dependencies.push('clearReloadPlayback');
   if(names.includes('executePlayerCommand'))dependencies.push('isStartPlaybackCommand','cleanReloadPlaybackBody','offerPlayerReload');
+  if(names.some(n=>['fetchState','createWebPlayer','togglePlay','seekTo','startProgressTick'].includes(n)))
+    dependencies.push('mediaNow','activeMediaClock','mediaPosition','reanchorMedia');
   if(names.includes('createWebPlayer'))dependencies.push('publishSdkMetadata','updateMediaSession');
   if(names.includes('api'))dependencies.push('diagnosticRequestCategory');
   if(names.includes('resumeSession'))dependencies.push('localRouteLeaseIsCurrent');
@@ -2086,4 +2088,124 @@ test('a delayed Web API response cannot replace a newer SDK event or publish aft
     if(race==='event')assert.equal(session.metadata.title,'New');
     else assert.equal(session.metadata,null);
   }
+});
+
+// Use the production poller and SDK listener, with a controllable monotonic
+// clock and no real device, network, queue writes or repeating timers.
+function timingFixture(){
+  const f=mediaPlayerFixture(),{context:c,state}=f;
+  let now=1000,tick;
+  const requests=[];
+  const apiSample=(name='A',progress=0,duration=180000)=>({
+    device:{id:'here'},is_playing:true,progress_ms:progress,
+    item:{id:name,uri:'spotify:track:'+name,name,duration_ms:duration}
+  });
+  Object.assign(c,{
+    performance:{now:()=>now},setInterval:fn=>(tick=fn,1),clearInterval(){},setTimeout(){},
+    api:async()=>apiSample(),sdkCallWithin:async()=>null,setPreferredTarget(){},startPolling(){},
+    updateContextLine:async()=>true,updateNowPlaying(){},updateControls(){},refreshUpNext(){},
+    consumeQueueLedger(){throw Error('metadata cannot consume queue entries');},
+    updateProgress(){},updateLyricsHighlight(){},activeQueueRecoveryPlan:()=>null,
+    preparePlaybackIntent:()=>false,playerCommand:async label=>{requests.push(label);return true;}
+  });
+  loadFunctions(c,['fetchState','togglePlay','seekTo','startProgressTick']);
+  Object.assign(state,{currentTrackUri:'spotify:track:A',currentTrack:apiSample().item,
+    localDuration:180000,localProgress:12000,isPlaying:true});
+  f.change('A');
+  return {...f,apiSample,requests,advance:ms=>{now+=ms;},tick:()=>tick()};
+}
+
+test('a stale Web API track cannot borrow SDK progress or replace the current clock',async()=>{
+  const {context:c,state,session,apiSample,requests}=timingFixture();
+  c.api=async()=>apiSample('Old',400,210000);
+  c.sdkCallWithin=async()=>({paused:false,position:13000,duration:180000,track_window:{current_track:apiSample().item}});
+  await c.fetchState();
+  assert.equal(state.currentTrackUri,'spotify:track:A');
+  assert.equal(state.localDuration,180000);
+  assert.equal(session.metadata.title,'A');
+  assert.equal(session.positions.at(-1).duration,180);
+  assert.deepEqual(requests,[]);
+});
+
+test('matched SDK timing wins, with real zero and pause distinct from an API placeholder',async()=>{
+  const {context:c,session,apiSample,state,advance,requests}=timingFixture();
+  advance(4100);
+  await c.fetchState();
+  assert.equal(state.localProgress,16100);
+  assert.equal(session.positions.at(-1).position,16.1);
+  c.sdkCallWithin=async()=>({paused:true,position:0,duration:90000,track_window:{current_track:apiSample().item}});
+  await c.fetchState();
+  assert.equal(state.localProgress,0);
+  assert.equal(state.localDuration,90000);
+  assert.equal(session.playbackState,'paused');
+  assert.deepEqual({...session.positions.at(-1)},{duration:90,position:0,playbackRate:1});
+  assert.deepEqual(requests,[]);
+});
+
+test('a track change with no position never inherits previous elapsed time',()=>{
+  const {events,session,state,apiSample}=timingFixture();
+  state.localProgress=151000;
+  events.player_state_changed({paused:false,track_window:{current_track:apiSample('B',0,90000).item}});
+  assert.equal(session.metadata.title,'B');
+  assert.equal(session.positions.at(-1).position,0);
+  assert.equal(session.positions.at(-1).duration,90);
+});
+
+test('a newer SDK event during the poll prevents stale playback and timing commits',async()=>{
+  const {context:c,session,change,state,apiSample}=timingFixture();
+  let finish;
+  c.api=async()=>apiSample('Old',64000,210000);
+  c.sdkCallWithin=()=>new Promise(resolve=>{finish=resolve;});
+  const pending=c.fetchState();
+  await new Promise(resolve=>setImmediate(resolve));
+  change('B',true);
+  finish(null);await pending;
+  assert.equal(session.metadata.title,'B');
+  assert.equal(session.playbackState,'paused');
+  assert.equal(state.currentTrackUri,'spotify:track:A');
+  assert.equal(state.localDuration,180000);
+  assert.equal(state.localProgress,12000);
+});
+
+test('seek, pause and resume reanchor elapsed time and invalidate the old poll',async()=>{
+  const {context:c,session,apiSample,state,advance,requests,tick}=timingFixture();
+  let finish;
+  c.api=()=>new Promise(resolve=>{finish=resolve;});
+  const pending=c.fetchState();
+  assert.equal(await c.seekTo(100000),true);
+  assert.equal(session.positions.at(-1).position,100);
+  advance(2500);
+  await c.togglePlay(false);
+  finish(apiSample('A',12000));await pending;
+  assert.equal(session.playbackState,'paused');
+  assert.equal(session.positions.at(-1).position,102.5);
+  assert.equal(state.localProgress,102500);
+  advance(15000);await c.togglePlay(true);
+  assert.equal(session.playbackState,'playing');
+  assert.equal(session.positions.at(-1).position,102.5);
+  c.startProgressTick();advance(4600);await tick();
+  assert.equal(state.localProgress,107100);
+  assert.deepEqual(requests,['seek','pause','play']);
+});
+
+test('a late seek cannot overwrite a new track when only the SDK observed the change',async()=>{
+  const {context:c,session,state,change}=timingFixture();
+  let finish;c.playerCommand=()=>new Promise(resolve=>{finish=resolve;});
+  const pending=c.seekTo(100000);
+  change('B',true);
+  finish(true);await pending;
+  assert.equal(session.metadata.title,'B');
+  assert.equal(session.positions.at(-1).position,12);
+  assert.equal(state.localProgress,12000);
+});
+
+test('a stale pause response cannot change the state of a newer SDK song',async()=>{
+  const {context:c,session,state,change}=timingFixture();
+  let finish;c.playerCommand=()=>new Promise(resolve=>{finish=resolve;});
+  const pending=c.togglePlay(false);
+  change('B');
+  finish(true);await pending;
+  assert.equal(session.metadata.title,'B');
+  assert.equal(session.playbackState,'playing');
+  assert.equal(state.isPlaying,true);
 });

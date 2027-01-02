@@ -35,6 +35,41 @@ extension PlayerController {
           checks.loginFailures = phoneLoginFailure('denied') !== phoneLoginFailure('destination')
               && !phoneLoginFailure('unknownPrivateData').includes('unknownPrivateData');
         } catch { checks.nativeReturn = false; }
+        // A local child frame stands in for the SDK. Run the production WebKit
+        // bridge with two different JS worlds, no real Spotify session or audio.
+        let frame;
+        try {
+          frame = document.createElement('iframe');
+          frame.hidden = true;
+          const loaded = new Promise(resolve => {
+            frame.onload = resolve;
+            setTimeout(resolve, 1400);
+          });
+          frame.srcdoc = '<!doctype html><title>Local timing fixture</title>';
+          document.body.append(frame);
+          await loaded;
+          const child = frame.contentWindow;
+          const session = child.navigator.mediaSession;
+          session.metadata = new child.MediaMetadata({title:'Clock test',artist:'Fixture'});
+          const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
+          const send = async (playing,title='Clock test')=>{
+            await window.webkit.messageHandlers.cleanplay.postMessage({
+              action:'clock',title,position:12750,duration:182000,playing,timestamp:Date.now()
+            });
+            await wait(170);
+          };
+          await send(true);
+          for(let i=0;i<15 && session.playbackState!=='playing';i++)await wait(80);
+          checks.childClock = session.playbackState==='playing';
+          await send(false,'Previous title');
+          checks.ignoreOldClock = session.playbackState==='playing';
+          await send(false);
+          checks.pausedClock = session.playbackState==='paused';
+          checks.clockKeepsText = session.metadata.title==='Clock test' &&
+              session.metadata.artist==='Fixture' && !session.metadata.artwork.length;
+          await window.webkit.messageHandlers.cleanplay.postMessage({action:'clock',clear:true});
+        } catch { checks.childClock = false; }
+        finally { frame?.remove(); }
         // Probe only the project's public icon. A network error alone cannot
         // demonstrate that WebKit blocked the image. Require a valid PNG via
         // fetch for the exact same address as the rejected image request.
@@ -66,7 +101,7 @@ extension PlayerController {
                 if let string = value as? String, let data = string.data(using: .utf8),
                    let checks = try? JSONDecoder().decode([String: Bool].self, from: data) {
                     summary = string
-                    passed = checks.count >= 15 && checks.values.allSatisfy { $0 }
+                    passed = checks.count >= 19 && checks.values.allSatisfy { $0 }
                 }
             }
             let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Smoke.json")

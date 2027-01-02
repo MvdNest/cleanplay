@@ -26,6 +26,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, ASWebAuthe
     static let base = URL(string: "https://mvdnest.github.io/cleanplay/")!
     fileprivate private(set) var player: WKWebView?
     private var login: ASWebAuthenticationSession?
+    private let clock = PlaybackClock()
     private let spinner = UIActivityIndicatorView(style: .large)
     private var acceptsStart = false
     private var presentingError = false
@@ -71,6 +72,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, ASWebAuthe
             web.scrollView.backgroundColor = .clear
             web.scrollView.contentInsetAdjustmentBehavior = .never
             web.allowsLinkPreview = false
+            self.clock.install(in: web)
             self.player = web
             self.view.insertSubview(web, belowSubview: self.spinner)
             self.loadShell()
@@ -78,6 +80,7 @@ final class PlayerController: UIViewController, WKNavigationDelegate, ASWebAuthe
     }
 
     private func loadShell() {
+        clock.reset()
         guard let url = Bundle.main.url(forResource: "CleanPlay", withExtension: "html"),
               let page = try? String(contentsOf: url, encoding: .utf8) else {
             showError("CleanPlay is missing its local player. Reinstall the app.")
@@ -147,6 +150,11 @@ final class PlayerController: UIViewController, WKNavigationDelegate, ASWebAuthe
     }
 
     fileprivate func handle(_ body: [String:Any], reply: @escaping (Any?,String?) -> Void) {
+        if body["action"] as? String == "clock" {
+            clock.receive(body)
+            reply(true, nil)
+            return
+        }
         guard view.window != nil, login == nil, presentedViewController == nil else {
             reply(nil, "Busy")
             return

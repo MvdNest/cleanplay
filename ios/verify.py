@@ -43,6 +43,8 @@ with ZipFile(ipa) as package:
     assert platform == 2, "Only the iOS device target is installable"
     ui = package.read(prefix + "CleanPlay.html")
     assert ui == (root / "ios/Resources/CleanPlay.html").read_bytes()
+    assert package.read(prefix + "PlaybackClock.js") == (root / "ios/Resources/PlaybackClock.js").read_bytes()
+    assert b"sendPhoneClock(title,duration,position,data?.is_playing)" in ui
     assert b"enableMediaSession:true" in ui
     assert b"za.co.cleanplay.player.auth://callback" in ui
     assert b"navigator.serviceWorker" not in ui

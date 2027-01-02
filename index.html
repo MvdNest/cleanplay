@@ -489,7 +489,9 @@ async function fetchState(guard){
   const isCurrent=function(){return state.fetchStateSequence===fetchSequence&&state._authEpoch===authEpoch&&state.sdkGeneration===generation&&externalGuard();};
   // Capture the previous state only to record an ambiguous end transition. The
   // poller never sends playback writes.
-  const mediaRevision=state.mediaRevision;
+  const mediaRevision=state.mediaRevision,command=state.playerCommandSequence,seek=state.seekSequence;
+  const superseded=()=>state.mediaRevision!==mediaRevision||
+    command!==state.playerCommandSequence||seek!==state.seekSequence;
   const prevUri = state.currentTrackUri;
   const prevDur = state.localDuration;
   const prevProg = state.localProgress;
@@ -497,7 +499,24 @@ async function fetchState(guard){
 
   const data = await api('/me/player','GET',null,{silent:true});
   if(!isCurrent())return false;
+  if(superseded())return true;
   if(!data){state.playbackHydrated=false;return false;}
+  const localSdkDevice=!!(data.device?.id&&data.device.id===state.cleanplayDeviceId);
+  let sdkState=null;
+  if(data.item&&localSdkDevice&&state.webPlayer){
+    sdkState=await sdkCallWithin(function(){return state.webPlayer.getCurrentState();},800,null);
+    if(!isCurrent())return false;
+    // Never commit an old poll over a track transition, seek or pause.
+    if(superseded())return true;
+    const sdkUri=sdkState?.track_window?.current_track?.uri;
+    if(sdkUri&&sdkUri!==data.item.uri){
+      // The two readers are straddling a track change. Keep the last coherent
+      // UI/queue snapshot and let the active SDK publish its own timing.
+      if(activeMediaClock()?.item.uri!==data.item.uri)publishSdkMetadata(sdkState);
+      return true;
+    }
+    if(!sdkUri)sdkState=null;
+  }
   state.playbackHydrated=true;
   let ignoredRemotePlayback=false;
   if(data.device&&data.device.id&&data.device.is_restricted!==true){
@@ -523,7 +542,6 @@ async function fetchState(guard){
     return true;
   }
   if(!data.item){
-    if(state.mediaRevision!==mediaRevision)return true;
     // A single empty/204 playback-state sample is common while Spotify changes
     // tracks or an iPhone wakes. Polling is read-only: it must never synthesize
     // /next or /play because that can skip the track Spotify just selected.
@@ -536,25 +554,28 @@ async function fetchState(guard){
     if(state._sleepExpiredPending){state._sleepExpiredPending=false;setTimeout(finishSleepTimer,0);}
     return true;
   }
-  state.isPlaying=data.is_playing;state.shuffleState=data.shuffle_state;state.repeatState=data.repeat_state;
+  state.isPlaying=typeof sdkState?.paused==='boolean'?!sdkState.paused:data.is_playing;
+  state.shuffleState=data.shuffle_state;state.repeatState=data.repeat_state;
   if(data.device&&data.device.id===state.cleanplayDeviceId){
     // Web API `is_playing` means Spotify accepted a state transition, but an
     // iPhone SDK can still be silent at position zero. Only advancing SDK
     // position may set sdkPlaybackActive=true.
-    if(!data.is_playing)state.sdkPlaybackActive=false;
-    if(data.is_playing)setTimeout(startPolling,0);
+    if(!state.isPlaying)state.sdkPlaybackActive=false;
+    if(state.isPlaying)setTimeout(startPolling,0);
   }else state.sdkPlaybackActive=false;
-  state.localDuration=data.item.duration_ms||0;
-  // Spotify quirk: /me/player returns progress_ms=0 for tracks playing on Web Playback SDK devices.
-  // When the active device is our SDK, prefer the SDK's getCurrentState().position which is accurate.
-  let progress = data.progress_ms || 0;
-  let sdkState=null;
-  if(state.webPlayer && data.device?.id === state.cleanplayDeviceId){
-    sdkState=await sdkCallWithin(function(){return state.webPlayer.getCurrentState();},800,null);
-    if(!isCurrent())return false;
-    if(sdkState && typeof sdkState.position === 'number') progress = sdkState.position;
+  const clock=activeMediaClock();
+  const sameClock=clock&&clock.item.uri===data.item.uri;
+  state.localDuration=Number.isFinite(sdkState?.duration)&&sdkState.duration>0?sdkState.duration:
+    data.item.duration_ms||(sameClock?clock.duration:0);
+  let progress=Number.isFinite(data.progress_ms)?data.progress_ms:0;
+  if(Number.isFinite(sdkState?.position))progress=sdkState.position;
+  else if(localSdkDevice&&progress===0&&sameClock){
+    // /me/player often sends a placeholder zero for a playing SDK device.
+    // A real SDK zero (including a seek to the start) always wins above.
+    const prior=mediaPosition(clock);
+    if(prior<state.localDuration)progress=prior;
   }
-  state.localProgress = progress;
+  state.localProgress=Math.max(0,Math.min(state.localDuration,progress));
   // Paused-at-zero and paused-at-end transitions are observations only. The
   // SDK/Spotify URI sequence remains the sole owner of natural advancement.
   if(prevWasPlaying&&prevUri===data.item.uri&&prevDur>0&&prevProg>=prevDur-2500&&!data.is_playing){
@@ -564,16 +585,13 @@ async function fetchState(guard){
   state.currentTrackId = data.item.id;
   state.currentTrackUri = data.item.uri;
   state.currentTrack = data.item;  // keep full track so the lyrics lookup has artist/album/duration
-  const localSdkDevice=!!(data.device&&data.device.id===state.cleanplayDeviceId);
   if(localSdkDevice&&state._lastSdkPlayingUri!==data.item.uri)state.sdkPlaybackActive=false;
   if(data.is_playing&&(!localSdkDevice||state.sdkPlaybackActive&&state._lastSdkPlayingUri===data.item.uri))consumeQueueLedger(data.item.uri);
   // Remember what's playing so the idle screen can offer "jump back in" after the session dies
   try{ localStorage.setItem(KEYS.lastPlayed, JSON.stringify({trackUri:data.item.uri,trackName:data.item.name,artists:(data.item.artists||[]).map(a=>a.name).join(', '),contextUri:data.context?.uri||null,ts:Date.now()})); }catch{}
   // Publish before potentially slow context lookups. An SDK change during
   // either network read owns the newer title, including while iOS is locked.
-  if(state.mediaRevision===mediaRevision && !(sdkState?.track_window?.current_track?.name && publishSdkMetadata(sdkState))){
-    updateMediaSession({...data,progress_ms:progress});
-  }
+  updateMediaSession({...data,is_playing:state.isPlaying,progress_ms:state.localProgress,duration_ms:state.localDuration});
   const contextUpdated=await updateContextLine(data.context,data.item,isCurrent);
   if(contextUpdated===false||!isCurrent())return false;
   updateNowPlaying(data);updateControls();
@@ -1527,17 +1545,45 @@ function updateLyricsHighlight(){
 
 // This is presentation only. No playback, queue, routing or sound-confirmation
 // decisions should depend on a metadata event.
+function mediaNow(){
+  return typeof performance==='undefined'?Date.now():performance.now();
+}
+function activeMediaClock(){
+  const clock=state.mediaClock;
+  return clock&&clock.generation===state.sdkGeneration&&clock.device===state.activeDeviceId?clock:null;
+}
+function mediaPosition(clock){
+  const elapsed=clock.playing?Math.max(0,mediaNow()-clock.at):0;
+  return Math.min(clock.duration,clock.position+elapsed);
+}
+function reanchorMedia(clock,playing,position){
+  if(!clock||clock!==activeMediaClock())return;
+  const progress=position??mediaPosition(clock);
+  if(clock.item.uri===state.currentTrackUri)state.localProgress=progress;
+  updateMediaSession({item:clock.item,is_playing:playing,progress_ms:progress,duration_ms:clock.duration});
+}
 function publishSdkMetadata(sample){
   const item=sample?.track_window?.current_track;
   if(!item?.name||!state.accessToken||!state.sdkReady||!state.cleanplayDeviceId||
      state.preferredTarget?.kind!=='here'||state.activeDeviceId!==state.cleanplayDeviceId)return false;
-  updateMediaSession({item,is_playing:!sample.paused,progress_ms:sample.position,duration_ms:sample.duration});
+  const clock=activeMediaClock();
+  const same=clock&&item.uri&&clock.item.uri===item.uri;
+  const duration=Number.isFinite(sample.duration)&&sample.duration>0?sample.duration:
+    item.duration_ms||(same?clock.duration:0);
+  const position=Number.isFinite(sample.position)?sample.position:(same?mediaPosition(clock):0);
+  updateMediaSession({item,is_playing:!sample.paused,progress_ms:position,duration_ms:duration});
   return true;
 }
 function updateMediaSession(data){
   state.mediaRevision=(state.mediaRevision||0)+1;
   const item=data?.item;
   const title=item?.name||'';
+  const duration=Number(data?.duration_ms||item?.duration_ms);
+  const position=Number.isFinite(data?.progress_ms)?Math.max(0,Math.min(duration,data.progress_ms)):0;
+  state.mediaClock=item?.uri&&Number.isFinite(duration)&&duration>0?{
+    item,duration,position,at:mediaNow(),playing:!!data.is_playing,
+    device:state.activeDeviceId,generation:state.sdkGeneration
+  }:null;
   const artist=(Array.isArray(item?.artists)?item.artists.map(a=>a?.name).filter(Boolean).join(', '):'')||item?.show?.name||'';
   const album=item?.album?.name||'';
   // A browser may fall back to its own tab title if Media Session is unavailable.
@@ -1555,11 +1601,9 @@ function updateMediaSession(data){
   }catch{}
   try{session.playbackState=!title?'none':data.is_playing?'playing':'paused';}catch{}
   try{
-    const duration=Number(data?.duration_ms||item?.duration_ms);
     if(!title||!Number.isFinite(duration)||duration<=0){session.setPositionState();return;}
-    const position=Number(data.progress_ms??state.localProgress);
     session.setPositionState({duration:duration/1000,playbackRate:1,
-      position:Number.isFinite(position)?Math.min(duration,Math.max(0,position))/1000:0});
+      position:position/1000});
   }catch{}
 }
 
@@ -3192,8 +3236,15 @@ async function togglePlay(forcePlaying){
     if(remembered)return playBody('resume_last',remembered);
   }
   const run=async function(){
-    const ok=await playerCommand(nextPlaying?'play':'pause',function(){return {path:withPlaybackTarget(nextPlaying?'/me/player/play':'/me/player/pause'),method:'PUT'};});
+    const clock=state.mediaClock?activeMediaClock():null,generation=state.sdkGeneration,epoch=state._authEpoch;
+    const request=playerCommand(nextPlaying?'play':'pause',function(){return {path:withPlaybackTarget(nextPlaying?'/me/player/play':'/me/player/pause'),method:'PUT'};});
+    const command=state.playerCommandSequence;
+    const ok=await request;
+    if(epoch!==state._authEpoch||generation!==state.sdkGeneration||command!==state.playerCommandSequence)return false;
     if(ok){
+      state.fetchStateSequence=(state.fetchStateSequence||0)+1;
+      if(clock&&(clock.device!==state.activeDeviceId||clock.item.uri!==state.mediaClock?.item.uri))return false;
+      if(clock)reanchorMedia(state.mediaClock,nextPlaying);
       state.isPlaying=nextPlaying;
       state.sdkPlaybackActive=nextPlaying&&state.activeDeviceId===state.cleanplayDeviceId;
       if(nextPlaying&&state.sdkPlaybackActive)startPolling();
@@ -3230,7 +3281,9 @@ async function nextTrack(){
 }
 async function seekTo(positionMs){
   const target=Math.max(0,Math.min(state.localDuration||positionMs,Math.floor(positionMs)));
-  const generation=state.sdkGeneration,uri=state.currentTrackUri;
+  const generation=state.sdkGeneration,uri=state.currentTrackUri,clock=activeMediaClock();
+  const device=state.activeDeviceId,epoch=state._authEpoch;
+  const seek=state.seekSequence=(state.seekSequence||0)+1;
   const request=playerCommand('seek',function(){return {path:withPlaybackTarget('/me/player/seek?position_ms='+target),method:'PUT'};});
   const commandSequence=state.playerCommandSequence;
   const ok=await request;
@@ -3238,7 +3291,12 @@ async function seekTo(positionMs){
   // No optimistic position was written, so failure must not roll fresh SDK
   // progress back to the sample captured before the network request.
   if(generation!==state.sdkGeneration||uri!==state.currentTrackUri||commandSequence!==state.playerCommandSequence)return false;
-  if(ok)state.localProgress=target;
+  if(seek!==state.seekSequence||clock!==activeMediaClock()||device!==state.activeDeviceId||epoch!==state._authEpoch)return false;
+  if(ok){
+    state.fetchStateSequence=(state.fetchStateSequence||0)+1;
+    state.localProgress=target;
+    if(clock&&clock.item.uri===uri)reanchorMedia(clock,clock.playing,target);
+  }
   updateProgress();return ok;
 }
 async function prevTrack(){
@@ -3433,7 +3491,9 @@ function startProgressTick(){
   clearInterval(state.progressTimer);
   state.progressTimer=setInterval(async function(){
     if(state.isPlaying&&state.localDuration){
-      state.localProgress=Math.min(state.localDuration,state.localProgress+1000);
+      const clock=activeMediaClock();
+      state.localProgress=clock&&clock.item.uri===state.currentTrackUri?Math.min(state.localDuration,mediaPosition(clock)):
+        Math.min(state.localDuration,state.localProgress+1000);
       updateProgress();updateLyricsHighlight();
     }
     if(!state.sleepTimerEnd)return;
