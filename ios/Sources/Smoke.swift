@@ -24,6 +24,26 @@ extension PlayerController {
         } catch { checks.storage = false; }
         try { checks.bridge = await window.webkit.messageHandlers.cleanplay.postMessage({action:'check'}); }
         catch { checks.bridge = false; }
+        // Probe only the project's public icon. A network error alone cannot
+        // demonstrate that WebKit blocked the image. Require a valid PNG via
+        // fetch for the exact same address as the rejected image request.
+        const url = 'https://mvdnest.github.io/cleanplay/icons/icon-180.png?filter=' + Date.now();
+        const imageBlocked = await new Promise(resolve => {
+          const image = new Image();
+          const timer = setTimeout(() => resolve(false), 8000);
+          image.onload = () => { clearTimeout(timer); resolve(false); };
+          image.onerror = () => { clearTimeout(timer); resolve(true); };
+          image.src = url;
+        });
+        checks.filter = imageBlocked;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 11000);
+        try {
+          const response = await fetch(url,{signal:controller.signal,cache:'no-store'});
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          checks.icon = response.ok && [137,80,78,71,13,10,26,10].every((x,i)=>bytes[i]===x);
+        } catch { checks.icon = false; }
+        finally { clearTimeout(timer); }
         return JSON.stringify(checks);
         """#
         webView.callAsyncJavaScript(script, arguments: [:], in: nil, in: .page) { result in
@@ -35,7 +55,7 @@ extension PlayerController {
                 if let string = value as? String, let data = string.data(using: .utf8),
                    let checks = try? JSONDecoder().decode([String: Bool].self, from: data) {
                     summary = string
-                    passed = checks.count >= 11 && checks.values.allSatisfy { $0 }
+                    passed = checks.count >= 13 && checks.values.allSatisfy { $0 }
                 }
             }
             let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Smoke.json")

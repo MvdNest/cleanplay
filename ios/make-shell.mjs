@@ -72,6 +72,7 @@ change("async function handleAuthCallback(){\n  const params=new URLSearchParams
        "async function handleAuthCallback(params){\n  const code=params.get('code'),error=params.get('error');");
 change("  clearOAuthAttempt();window.history.replaceState(null,null,REDIRECT_URI);","  clearOAuthAttempt();");
 section('async function decideNextScreen(){','  state.clientId=localStorage.getItem(KEYS.clientId);','async function decideNextScreen(){\n');
+change("    showApp();\n    state.likes?.restoreSelection", "    showApp();\n    window.scrollTo(0,0);\n    state.likes?.restoreSelection");
 change("  window.location.reload();","  window.webkit.messageHandlers.cleanplay.postMessage({action:'reload'}).catch(()=>toast('Reopen the app to reload.'));");
 section('function registerServiceWorker(){',"window.addEventListener('DOMContentLoaded',async()=>{");
 change("  registerServiceWorker();",`  document.getElementById('phone-media-check').textContent=

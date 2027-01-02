@@ -83,5 +83,10 @@ try:
 finally:
     # Preserve the failing screen as well as successful runs.
     simctl("io", phone, "screenshot", str(screenshot))
+    if not report.exists():
+        subprocess.run(["xcrun", "simctl", "spawn", phone, "log", "show",
+                        "--last", "2m", "--style", "compact",
+                        "--predicate", 'process == "CleanPlay" AND (messageType == error OR messageType == fault)'],
+                       timeout=30, check=False)
 print(f"Smoke test passed. Saved {report.name} and {screenshot.name}.")
 PY

@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: cleanplay-iphone
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: macos-15
@@ -16,6 +16,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Choose Xcode
         run: |
           python3 - <<'PY'
@@ -30,12 +34,13 @@ jobs:
       - name: Prepare local interface and check sign-in
         run: |
           xcodebuild -version
-          node ios/make-shell.mjs
+          npm test
           xcrun swiftc ios/Sources/Login.swift ios/Tests/main.swift -o "$RUNNER_TEMP/login-check"
           "$RUNNER_TEMP/login-check"
       - name: Build unsigned device package
         run: |
           bash ios/build.sh
+          python3 ios/verify.py
           cd dist
           shasum -a 256 CleanPlay.ipa | tee CleanPlay.sha256
       - name: Save unsigned iPhone build
