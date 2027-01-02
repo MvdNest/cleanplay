@@ -36,8 +36,11 @@
         // WebKit advances the position from the last sample when state is playing.
         // Keep the rate non-zero even while paused, as required by Media Session.
         session.playbackState = playing ? 'playing' : 'paused';
-        session.setPositionState({duration:duration/1000, playbackRate:1,
-          position:Math.min(duration,Math.max(0,position + (playing ? age : 0)))/1000});
+        const timing = {duration:duration/1000, playbackRate:1,
+          position:Math.min(duration,Math.max(0,position + (playing ? age : 0)))/1000};
+        session.setPositionState(timing);
+        // Only the simulator's local srcdoc fixture can report the applied values.
+        if (smoke) document.documentElement.dataset.appliedDuration = String(timing.duration);
         ownedTitle = key;
       } catch {}
     };

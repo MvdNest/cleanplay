@@ -47,7 +47,7 @@ function loadFunctions(context, names) {
   if(names.some(name => ['executePlayerCommand','preparePlaybackIntent','playerCommand','setPreferredTarget','clearAuthTokens','nextTrack','prevTrack'].includes(name)))dependencies.push('clearReloadPlayback');
   if(names.includes('executePlayerCommand'))dependencies.push('isStartPlaybackCommand','cleanReloadPlaybackBody','offerPlayerReload');
   if(names.some(n=>['fetchState','createWebPlayer','togglePlay','seekTo','startProgressTick'].includes(n)))
-    dependencies.push('mediaNow','activeMediaClock','mediaPosition','reanchorMedia');
+    dependencies.push('mediaNow','activeMediaClock','mediaPosition','reanchorMedia','resolveMediaLength');
   if(names.includes('createWebPlayer'))dependencies.push('publishSdkMetadata','updateMediaSession');
   if(names.includes('api'))dependencies.push('diagnosticRequestCategory');
   if(names.includes('resumeSession'))dependencies.push('localRouteLeaseIsCurrent');
@@ -2127,7 +2127,7 @@ test('a stale Web API track cannot borrow SDK progress or replace the current cl
   assert.deepEqual(requests,[]);
 });
 
-test('matched SDK timing wins, with real zero and pause distinct from an API placeholder',async()=>{
+test('SDK position and pause use the track length even when the stream reports less',async()=>{
   const {context:c,session,apiSample,state,advance,requests}=timingFixture();
   advance(4100);
   await c.fetchState();
@@ -2136,9 +2136,9 @@ test('matched SDK timing wins, with real zero and pause distinct from an API pla
   c.sdkCallWithin=async()=>({paused:true,position:0,duration:90000,track_window:{current_track:apiSample().item}});
   await c.fetchState();
   assert.equal(state.localProgress,0);
-  assert.equal(state.localDuration,90000);
+  assert.equal(state.localDuration,180000);
   assert.equal(session.playbackState,'paused');
-  assert.deepEqual({...session.positions.at(-1)},{duration:90,position:0,playbackRate:1});
+  assert.deepEqual({...session.positions.at(-1)},{duration:180,position:0,playbackRate:1});
   assert.deepEqual(requests,[]);
 });
 
@@ -2208,4 +2208,61 @@ test('a stale pause response cannot change the state of a newer SDK song',async(
   assert.equal(session.metadata.title,'B');
   assert.equal(session.playbackState,'playing');
   assert.equal(state.isPlaying,true);
+});
+
+test('the same track keeps its catalogue length through short, long and partial SDK events',async()=>{
+  const {context:c,apiSample,events,session,state,advance}=timingFixture();
+  c.api=async()=>apiSample('A',0,192300);
+  const sample=(duration,itemLength)=>({paused:false,duration,position:42000,track_window:{
+    current_track:{name:'A',uri:'spotify:track:A',duration_ms:itemLength}
+  }});
+  c.sdkCallWithin=async()=>sample(3600000,175000);
+  await c.fetchState();
+  assert.equal(state.localDuration,192300);
+  assert.equal(state.localProgress,42000);
+  for(const packet of [sample(3600000),sample(12000,140000),sample(Infinity),sample(0),sample(NaN)]){
+    events.player_state_changed(packet);
+    assert.deepEqual({...session.positions.at(-1)},{duration:192.3,position:42,playbackRate:1});
+  }
+  advance(3000);
+  await c.togglePlay(false);
+  await c.seekTo(85000);
+  events.player_state_changed(sample(3600000));
+  assert.equal(session.positions.at(-1).duration,192.3);
+});
+
+test('SDK track duration works before a poll, then the correct catalogue entry replaces a fallback',async()=>{
+  const {context:c,apiSample,events,session,state}=timingFixture();
+  const event=(name,duration,itemLength)=>({paused:false,position:5100,duration,
+    track_window:{current_track:{uri:'spotify:track:'+name,name,duration_ms:itemLength}}});
+  events.player_state_changed(event('B',3600000,201700));
+  assert.equal(session.positions.at(-1).duration,201.7);
+  events.player_state_changed(event('B',9999));
+  assert.equal(session.positions.at(-1).duration,201.7);
+  events.player_state_changed(event('C',90000,NaN));
+  assert.equal(session.positions.at(-1).duration,90);
+  c.api=async()=>apiSample('C',5100,212500);
+  c.sdkCallWithin=async()=>event('C',90000);
+  await c.fetchState();
+  assert.equal(state.localDuration,212500);
+  assert.equal(session.positions.at(-1).duration,212.5);
+  events.player_state_changed(event('D',-100,Infinity));
+  assert.equal(session.positions.at(-1),undefined);
+  assert.equal(state.mediaClock,null);
+});
+
+test('known track duration bounds elapsed time but never leaks across a device or player change',async()=>{
+  const {context:c,session,events,state}=timingFixture();
+  await c.fetchState();
+  const emit=()=>events.player_state_changed({paused:true,position:240000,duration:330000,
+    track_window:{current_track:{uri:'spotify:track:A',name:'A'}}});
+  emit();
+  assert.deepEqual({...session.positions.at(-1)},{duration:180,position:180,playbackRate:1});
+  state.activeDeviceId=state.cleanplayDeviceId='new-device';
+  emit();
+  assert.equal(session.positions.at(-1).duration,330);
+  state.sdkGeneration++;
+  c.publishSdkMetadata({paused:true,position:0,duration:37000,
+    track_window:{current_track:{uri:'spotify:track:A',name:'A'}}});
+  assert.equal(session.positions.at(-1).duration,37);
 });

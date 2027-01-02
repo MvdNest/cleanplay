@@ -52,9 +52,14 @@ extension PlayerController {
           const session = child.navigator.mediaSession;
           session.metadata = new child.MediaMetadata({title:'Clock test',artist:'Fixture'});
           const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
+          const item = {uri:'spotify:track:fixture',duration_ms:192300};
+          const sample = {duration:3600000,track_window:{current_track:{uri:item.uri}}};
+          const selected = resolveMediaLength(item,sample,null);
+          const sparse = resolveMediaLength(null,sample,{item,lengthInfo:selected,duration:selected.duration});
+          checks.trackLength = selected.duration===192300 && sparse.duration===192300;
           const send = async (playing,title='Clock test')=>{
             await window.webkit.messageHandlers.cleanplay.postMessage({
-              action:'clock',title,position:12750,duration:182000,playing,timestamp:Date.now()
+              action:'clock',title,position:12750,duration:sparse.duration,playing,timestamp:Date.now()
             });
             await wait(170);
           };
@@ -65,6 +70,7 @@ extension PlayerController {
           checks.ignoreOldClock = session.playbackState==='playing';
           await send(false);
           checks.pausedClock = session.playbackState==='paused';
+          checks.appliedLength = child.document.documentElement.dataset.appliedDuration==='192.3';
           checks.clockKeepsText = session.metadata.title==='Clock test' &&
               session.metadata.artist==='Fixture' && !session.metadata.artwork.length;
           await window.webkit.messageHandlers.cleanplay.postMessage({action:'clock',clear:true});
@@ -101,7 +107,7 @@ extension PlayerController {
                 if let string = value as? String, let data = string.data(using: .utf8),
                    let checks = try? JSONDecoder().decode([String: Bool].self, from: data) {
                     summary = string
-                    passed = checks.count >= 19 && checks.values.allSatisfy { $0 }
+                    passed = checks.count >= 21 && checks.values.allSatisfy { $0 }
                 }
             }
             let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Smoke.json")

@@ -565,8 +565,8 @@ async function fetchState(guard){
   }else state.sdkPlaybackActive=false;
   const clock=activeMediaClock();
   const sameClock=clock&&clock.item.uri===data.item.uri;
-  state.localDuration=Number.isFinite(sdkState?.duration)&&sdkState.duration>0?sdkState.duration:
-    data.item.duration_ms||(sameClock?clock.duration:0);
+  const lengthInfo=resolveMediaLength(data.item,sdkState,clock);
+  state.localDuration=lengthInfo.duration;
   let progress=Number.isFinite(data.progress_ms)?data.progress_ms:0;
   if(Number.isFinite(sdkState?.position))progress=sdkState.position;
   else if(localSdkDevice&&progress===0&&sameClock){
@@ -591,7 +591,7 @@ async function fetchState(guard){
   try{ localStorage.setItem(KEYS.lastPlayed, JSON.stringify({trackUri:data.item.uri,trackName:data.item.name,artists:(data.item.artists||[]).map(a=>a.name).join(', '),contextUri:data.context?.uri||null,ts:Date.now()})); }catch{}
   // Publish before potentially slow context lookups. An SDK change during
   // either network read owns the newer title, including while iOS is locked.
-  updateMediaSession({...data,is_playing:state.isPlaying,progress_ms:state.localProgress,duration_ms:state.localDuration});
+  updateMediaSession({...data,is_playing:state.isPlaying,progress_ms:state.localProgress,duration_ms:state.localDuration,lengthInfo});
   const contextUpdated=await updateContextLine(data.context,data.item,isCurrent);
   if(contextUpdated===false||!isCurrent())return false;
   updateNowPlaying(data);updateControls();
@@ -1552,6 +1552,18 @@ function activeMediaClock(){
   const clock=state.mediaClock;
   return clock&&clock.generation===state.sdkGeneration&&clock.device===state.activeDeviceId?clock:null;
 }
+// A stream can span more or less than one song. Keep a confirmed length
+// across sparse SDK events only for this item on this device and player.
+function resolveMediaLength(apiItem,sample,clock){
+  const track=sample?.track_window?.current_track;
+  const uri=apiItem?.uri||track?.uri;
+  const same=uri&&clock?.item.uri===uri?clock:null;
+  const matched=!apiItem||(uri&&track?.uri===uri);
+  const positive=value=>Number.isFinite(value)&&value>0?value:0;
+  const catalogMs=positive(apiItem?.duration_ms)||positive(same?.lengthInfo?.catalogMs);
+  const trackMs=catalogMs||positive(matched&&track?.duration_ms)||positive(same?.lengthInfo?.trackMs);
+  return {catalogMs,trackMs,duration:trackMs||positive(matched&&sample?.duration)||positive(same?.duration)};
+}
 function mediaPosition(clock){
   const elapsed=clock.playing?Math.max(0,mediaNow()-clock.at):0;
   return Math.min(clock.duration,clock.position+elapsed);
@@ -1560,7 +1572,7 @@ function reanchorMedia(clock,playing,position){
   if(!clock||clock!==activeMediaClock())return;
   const progress=position??mediaPosition(clock);
   if(clock.item.uri===state.currentTrackUri)state.localProgress=progress;
-  updateMediaSession({item:clock.item,is_playing:playing,progress_ms:progress,duration_ms:clock.duration});
+  updateMediaSession({item:clock.item,is_playing:playing,progress_ms:progress,duration_ms:clock.duration,lengthInfo:clock.lengthInfo});
 }
 function publishSdkMetadata(sample){
   const item=sample?.track_window?.current_track;
@@ -1568,20 +1580,19 @@ function publishSdkMetadata(sample){
      state.preferredTarget?.kind!=='here'||state.activeDeviceId!==state.cleanplayDeviceId)return false;
   const clock=activeMediaClock();
   const same=clock&&item.uri&&clock.item.uri===item.uri;
-  const duration=Number.isFinite(sample.duration)&&sample.duration>0?sample.duration:
-    item.duration_ms||(same?clock.duration:0);
+  const lengthInfo=resolveMediaLength(null,sample,clock);
   const position=Number.isFinite(sample.position)?sample.position:(same?mediaPosition(clock):0);
-  updateMediaSession({item,is_playing:!sample.paused,progress_ms:position,duration_ms:duration});
+  updateMediaSession({item,is_playing:!sample.paused,progress_ms:position,duration_ms:lengthInfo.duration,lengthInfo});
   return true;
 }
 function updateMediaSession(data){
   state.mediaRevision=(state.mediaRevision||0)+1;
   const item=data?.item;
   const title=item?.name||'';
-  const duration=Number(data?.duration_ms||item?.duration_ms);
+  const duration=Number(data?.duration_ms??item?.duration_ms);
   const position=Number.isFinite(data?.progress_ms)?Math.max(0,Math.min(duration,data.progress_ms)):0;
   state.mediaClock=item?.uri&&Number.isFinite(duration)&&duration>0?{
-    item,duration,position,at:mediaNow(),playing:!!data.is_playing,
+    item,duration,position,lengthInfo:data.lengthInfo,at:mediaNow(),playing:!!data.is_playing,
     device:state.activeDeviceId,generation:state.sdkGeneration
   }:null;
   const artist=(Array.isArray(item?.artists)?item.artists.map(a=>a?.name).filter(Boolean).join(', '):'')||item?.show?.name||'';
