@@ -157,22 +157,32 @@ final class PlayerController: UIViewController, WKNavigationDelegate, ASWebAuthe
                 reply(nil, "Invalid Spotify authorization request")
                 return
             }
+            #if targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("-CleanPlaySmoke") {
+                // Exercise the same request and callback parser without opening a real account.
+                let callback = URL(string: "\(Login.redirect)/?code=fixture&state=\(request.state)#_")
+                reply(request.answer(callback), nil)
+                return
+            }
+            #endif
             let session = ASWebAuthenticationSession(url: request.url, callbackURLScheme: Login.scheme) {
                 [weak self] url, error in
                 DispatchQueue.main.async {
                     self?.login = nil
-                    if let result = request.answer(url), error == nil {
-                        reply(result, nil)
+                    if let error {
+                        let cancelled = (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin
+                        reply(["reason": cancelled ? "cancelled" : "browser"], nil)
                     } else {
-                        reply(["cancelled": (error as? ASWebAuthenticationSessionError)?.code == .canceledLogin], nil)
+                        reply(request.answer(url), nil)
                     }
                 }
             }
             login = session
             session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = body["fresh"] as? Bool == true
             if !session.start() {
                 login = nil
-                reply(nil, "Could not present Spotify sign-in")
+                reply(["reason": "browser"], nil)
             }
         case "backup":
             guard let json = body["data"] as? String, let data = json.data(using: .utf8),

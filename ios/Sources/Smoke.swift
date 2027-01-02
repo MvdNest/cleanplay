@@ -24,6 +24,17 @@ extension PlayerController {
         } catch { checks.storage = false; }
         try { checks.bridge = await window.webkit.messageHandlers.cleanplay.postMessage({action:'check'}); }
         catch { checks.bridge = false; }
+        try {
+          const nonce = genRandomString(48);
+          const params = new URLSearchParams({client_id:'fixture',response_type:'code',state:nonce,
+              redirect_uri:REDIRECT_URI,code_challenge_method:'S256',code_challenge:await pkceChallenge(genRandomString(64))});
+          const answer = await window.webkit.messageHandlers.cleanplay.postMessage({
+              action:'authorize',url:'https://accounts.spotify.com/authorize?'+params.toString()
+          });
+          checks.nativeReturn = answer?.code === 'fixture' && answer.state === nonce;
+          checks.loginFailures = phoneLoginFailure('denied') !== phoneLoginFailure('destination')
+              && !phoneLoginFailure('unknownPrivateData').includes('unknownPrivateData');
+        } catch { checks.nativeReturn = false; }
         // Probe only the project's public icon. A network error alone cannot
         // demonstrate that WebKit blocked the image. Require a valid PNG via
         // fetch for the exact same address as the rejected image request.
@@ -55,7 +66,7 @@ extension PlayerController {
                 if let string = value as? String, let data = string.data(using: .utf8),
                    let checks = try? JSONDecoder().decode([String: Bool].self, from: data) {
                     summary = string
-                    passed = checks.count >= 13 && checks.values.allSatisfy { $0 }
+                    passed = checks.count >= 15 && checks.values.allSatisfy { $0 }
                 }
             }
             let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Smoke.json")

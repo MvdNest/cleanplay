@@ -46,7 +46,7 @@ section('        <details class="help-details" id="safari-help"','        <div>\
           <p id="phone-media-check"></p>
         </details>
 `);
-change('CleanPlay - v4.8.1 - no album art','CleanPlay for iPhone · 1.0 · Player 4.8.1');
+change('CleanPlay - v4.8.1 - no album art','CleanPlay for iPhone · 1.1 · Player 4.8.1');
 section('async function copyCleanPlayLink(){','async function importSavedBackup(input){',`async function exportSavedBackup(){
   try{
     const data=CleanPlayBackup.serialize(readSavedLibrary());
@@ -56,18 +56,10 @@ section('async function copyCleanPlayLink(){','async function importSavedBackup(
 `);
 change("const REDIRECT_URI = window.location.href.split('?')[0].split('#')[0];",
        "const REDIRECT_URI='za.co.cleanplay.player.auth://callback';");
-change("    window.location='https://accounts.spotify.com/authorize?'+params.toString();",`    const result=await window.webkit.messageHandlers.cleanplay.postMessage({
-      action:'authorize',url:'https://accounts.spotify.com/authorize?'+params.toString()
-    });
-    if(!result||!result.code){
-      clearOAuthAttempt();
-      state.likes?.takeSelection();
-      const reason=result?.cancelled?'Sign-in cancelled.':'Check the Redirect URI and try again.';
-      if(forLikes)toast(reason);else setAuthStatus(reason,'error',true);
-      return;
-    }
-    loadSpotifySdk({silent:true}).catch(()=>{});
-    await handleAuthCallback(new URLSearchParams({state:result.state,code:result.code}));`);
+change('onclick="startAuth()"','id="phone-connect" onclick="startAuth()"');
+change('async function startAuth(forLikes=false){',read('ios/login.js')+'\nasync function beginPhoneAuth(forLikes=false){');
+change("    window.location='https://accounts.spotify.com/authorize?'+params.toString();",
+       "    await requestPhoneAuthorization(params,forLikes);");
 change("async function handleAuthCallback(){\n  const params=new URLSearchParams(window.location.search),code=params.get('code'),error=params.get('error');",
        "async function handleAuthCallback(params){\n  const code=params.get('code'),error=params.get('error');");
 change("  clearOAuthAttempt();window.history.replaceState(null,null,REDIRECT_URI);","  clearOAuthAttempt();");

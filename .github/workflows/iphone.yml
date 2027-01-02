@@ -35,6 +35,7 @@ jobs:
         run: |
           xcodebuild -version
           npm test
+          node --test ios/Tests/login.test.mjs
           xcrun swiftc ios/Sources/Login.swift ios/Tests/main.swift -o "$RUNNER_TEMP/login-check"
           "$RUNNER_TEMP/login-check"
       - name: Build unsigned device package

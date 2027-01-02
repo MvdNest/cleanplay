@@ -29,12 +29,42 @@ struct Login {
         self.state = state
     }
 
-    func answer(_ callback: URL?) -> [String:String]? {
-        guard let callback, let parts = URLComponents(url: callback, resolvingAgainstBaseURL: false),
-              parts.scheme == Self.scheme, parts.host == "callback", parts.percentEncodedPath.isEmpty,
-              parts.user == nil, parts.password == nil, parts.port == nil, parts.fragment == nil,
-              let q = Self.values(parts), q["state"] == state, q["error"] == nil,
-              let code = q["code"], !code.isEmpty else { return nil }
+    // Only a verified, single-use state and a code from the query can sign in.
+    // Return fixed reasons to the web view, never error text or a callback URL.
+    func answer(_ callback: URL?) -> [String:String] {
+        guard let callback, let parts = URLComponents(url: callback, resolvingAgainstBaseURL: false) else {
+            return ["reason": "no_callback"]
+        }
+        guard parts.scheme?.lowercased() == Self.scheme, parts.percentEncodedHost?.lowercased() == "callback",
+              parts.percentEncodedPath.isEmpty || parts.percentEncodedPath == "/",
+              parts.user == nil, parts.password == nil, parts.port == nil else {
+            return ["reason": "destination"]
+        }
+        // Some browsers preserve an empty fragment or an inert redirect marker.
+        // Never consume credentials from a fragment.
+        if let marker = parts.percentEncodedFragment, !["", "_", "_=_"].contains(marker) {
+            return ["reason": "fragment"]
+        }
+        var fields = [String:String]()
+        for item in parts.queryItems ?? [] where ["state", "code", "error"].contains(item.name) {
+            guard fields[item.name] == nil, let value = item.value, !value.isEmpty else {
+                return ["reason": "malformed"]
+            }
+            fields[item.name] = value
+        }
+        guard fields["state"] == state else { return ["reason": "state"] }
+        if let error = fields["error"] {
+            guard fields["code"] == nil else { return ["reason": "malformed"] }
+            switch error {
+            case "access_denied": return ["reason": "denied"]
+            case "invalid_scope": return ["reason": "scope"]
+            case "server_error", "temporarily_unavailable": return ["reason": "spotify_unavailable"]
+            case "invalid_client", "unauthorized_client": return ["reason": "client"]
+            case "invalid_request", "unsupported_response_type": return ["reason": "request"]
+            default: return ["reason": "spotify_error"]
+            }
+        }
+        guard let code = fields["code"] else { return ["reason": "missing_code"] }
         return ["code": code, "state": state]
     }
 }
