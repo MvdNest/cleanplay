@@ -17,7 +17,8 @@ app = dist / "simulator" / "CleanPlay.app"
 report = dist / "Smoke.json"
 screenshot = dist / "Simulator.png"
 
-def simctl(*args, timeout=45):
+def simctl(*args, timeout=150):
+    print(f"Running simctl {args[0]}...", flush=True)
     result = subprocess.run(["xcrun", "simctl", *args], timeout=timeout,
                             stdout=subprocess.PIPE, encoding="utf-8", check=True)
     return result.stdout.strip()
@@ -44,7 +45,7 @@ def choose_phone():
     return udid
 
 def wait_for_result(path):
-    deadline = time.monotonic() + 75
+    deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
         try:
             data = path.read_bytes()
@@ -63,17 +64,22 @@ def wait_for_result(path):
         return
     if path.is_file():
         report.write_bytes(path.read_bytes())
-    raise SystemExit("No complete UTF-8 Documents/Smoke.json within 75 seconds.")
+    raise SystemExit("No complete UTF-8 Documents/Smoke.json within 120 seconds.")
 
 report.unlink(missing_ok=True)
 screenshot.unlink(missing_ok=True)
 if not (app / "CleanPlay").is_file():
     raise SystemExit("Missing simulator app. Run bash ios/build.sh --simulator first.")
 phone = choose_phone()
-simctl("bootstatus", phone, "-b", timeout=240)
+simctl("bootstatus", phone, "-b", timeout=330)
 try:
-    simctl("install", phone, str(app), timeout=90)
-    container = simctl("get_app_container", phone, bundle_id, "data")
+    simctl("install", phone, str(app))
+    # On busy runners the app may already be installed while LaunchServices
+    # is still indexing a freshly booted iPhone. Retry the read-only lookup.
+    try:
+        container = simctl("get_app_container", phone, bundle_id, "data", timeout=90)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+        container = simctl("get_app_container", phone, bundle_id, "data")
     if not Path(container).is_absolute():
         raise SystemExit("Simulator did not return the app data container.")
     source = Path(container) / "Documents" / "Smoke.json"
